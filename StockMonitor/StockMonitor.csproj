@@ -9,6 +9,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NuGetAudit>false</NuGetAudit>
     <MSBuildEnableWorkloadResolver>false</MSBuildEnableWorkloadResolver>
+    <ApplicationIcon>Resources\stock_monitor.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -50,18 +51,16 @@
 
   <ItemGroup>
     <ProjectReference Include="..\StockMonitor.Core\StockMonitor.Core.csproj" />
-    <ProjectReference Include="..\StockMonitor.Export.Default\StockMonitor.Export.Default.csproj"
-                      ReferenceOutputAssembly="false" />
-    <ProjectReference Include="..\StockMonitor.Export.Pdf\StockMonitor.Export.Pdf.csproj"
-                      ReferenceOutputAssembly="false" />
-    <ProjectReference Include="..\StockMonitor.Import.Xtb\StockMonitor.Import.Xtb.csproj"
-                      ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\StockMonitor.Export.Default\StockMonitor.Export.Default.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\StockMonitor.Export.Pdf\StockMonitor.Export.Pdf.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\StockMonitor.Import.Xtb\StockMonitor.Import.Xtb.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>
     <Content Include="Data\xtb_seed.csv">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <Content Include="Resources\stock_monitor.ico" />
   </ItemGroup>
 
   <Target Name="CopyPlugins" AfterTargets="Build">
@@ -76,14 +75,8 @@
       <_ImportPluginFiles Include="..\StockMonitor.Import.Xtb\bin\$(Configuration)\$(TargetFramework)\StockMonitor.Import.Xtb.import.pdb" />
       <_ImportPluginFiles Include="..\StockMonitor.Import.Xtb\bin\$(Configuration)\$(TargetFramework)\StockMonitor.Import.Xtb.import.deps.json" />
     </ItemGroup>
-    <Copy SourceFiles="@(_ExportPluginFiles)"
-          DestinationFolder="$(TargetDir)Exports"
-          SkipUnchangedFiles="true"
-          Condition="Exists('%(FullPath)')" />
-    <Copy SourceFiles="@(_ImportPluginFiles)"
-          DestinationFolder="$(TargetDir)Imports"
-          SkipUnchangedFiles="true"
-          Condition="Exists('%(FullPath)')" />
+    <Copy SourceFiles="@(_ExportPluginFiles)" DestinationFolder="$(TargetDir)Exports" SkipUnchangedFiles="true" Condition="Exists('%(FullPath)')" />
+    <Copy SourceFiles="@(_ImportPluginFiles)" DestinationFolder="$(TargetDir)Imports" SkipUnchangedFiles="true" Condition="Exists('%(FullPath)')" />
   </Target>
 
 </Project>
