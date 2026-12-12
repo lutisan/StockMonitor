@@ -16,7 +16,11 @@
 > - Done: phase 4 bearer token (401), **File > MCP server** submenu (turn on/off, **Copy client setup** for seven
 >   clients (section 6), regenerate token), status-bar indicator, EN/SK strings. The server is off by default in
 >   every build; the Debug-only start is gone. Manual check passed (menu, Inspector with the token, a real client).
-> - Next: phase 5 manual checks 2 and 3 (encrypted portfolio, calls during a market sync), then phase 6 docs.
+> - Done: phase 6 docs (README Part 1 section 8 user guide and Part 2 section 8 architecture and security, AGENTS.md
+>   section 4 rules, `docs/ARCHITECTURE_AND_HANDOFF.md` section 2.4).
+> - The first real use found Yahoo dividends counted twice next to XTB payments (Yahoo dates by ex-dividend date);
+>   fixed in `YahooFinanceMarketDataProvider` and verified with the real portfolio (2026-12-12).
+> - Next: phase 5 manual checks 2 and 3 (encrypted portfolio, calls during a market sync).
 >
 > Version 1 is **read-only**.
 
@@ -127,7 +131,7 @@ StockMonitor.exe (WPF, net10.0-windows)
 | `StockMonitor/Mcp/McpClientSetup.cs` (new) | **Done.** The supported clients and the exact text each one needs (section 6). Adding a client means one entry here plus `Tip_McpSetup_{Id}` in both resource files; a test fails if the strings are missing. |
 | `StockMonitor/MainWindow.xaml` | **Done.** File menu: **MCP server** submenu with **Turn on... / Turn off**, **Copy client setup** (one item per client, tooltip says where to run or paste it) and **Regenerate access token...** (the last two only while the server is on). Status bar: "MCP: 127.0.0.1:5123" indicator (`TxtMcpStatus`) while the server is on. |
 | `StockMonitor/Resources/Strings.resx`, `Strings.sk.resx` | **Done.** EN and SK strings for the menu items, dialogs, status text and messages; `LocalizationServiceTests` now checks that both files have the same keys and placeholders. |
-| `README.md`, `AGENTS.md`, `docs/ARCHITECTURE_AND_HANDOFF.md` | New "MCP server (AI assistants)" section and solution-map entries. |
+| `README.md`, `AGENTS.md`, `docs/ARCHITECTURE_AND_HANDOFF.md` | **Done.** README: user guide (Part 1 section 8), architecture and security (Part 2 section 8), solution map, DI and test entries, Yahoo dividend matching, project evolution. AGENTS.md: section 4 rules, solution-map entry, locked-build tip. Architecture handoff: section 2.4. |
 | `StockMonitor.Tests/*` | New tests (section 7). |
 
 ---
@@ -364,7 +368,7 @@ returns valid JSON.
 | 3 | **Done.** The remaining seven tools with filters and paging (`Tools/*.cs`, `Dtos/ToolResultDtos.cs`, `Tools/ToolArguments.cs`) | Unit tests pass (147/147), including the end-to-end SDK test calling every tool; manual Inspector check passed (2026-12-12, Inspector v2.19.0) |
 | 4 | **Done.** Bearer token in `McpRequestGuard`, token and on/off preference, **File > MCP server** submenu, status bar, EN/SK strings, **Copy client setup** for seven clients (`McpAccessViewModel`, `McpClientSetup`) | Unit tests pass (190/190) and the server is off by default; manual check passed (2026-12-12): menu, status bar, Inspector with and without the bearer header, a real client, token regeneration |
 | 5 | **In progress.** Integration test (done in phase 3) and manual checklist | Section 7 green: manual checks 2 (encrypted portfolio) and 3 (calls during a market sync) still to do |
-| 6 | README / AGENTS.md / architecture docs | Docs describe setup and security model |
+| 6 | **Done.** README / AGENTS.md / architecture docs | Docs describe setup and security model |
 
 ---
 
