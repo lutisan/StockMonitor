@@ -5,6 +5,9 @@ using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Tools;
 using FlaUI.UIA3;
 
+// Each collection starts its own StockMonitor window; run them one after another so they never contend for the desktop.
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
 namespace StockMonitor.UiTests.Fixtures;
 
 /// <summary>
@@ -65,18 +68,71 @@ public sealed class StockMonitorAppFixture : IDisposable
     }
 
     /// <summary>
+    /// Gets a value indicating whether the status bar's indeterminate <c>StatusProgressBar</c> is visible (i.e. <c>IsBusy == true</c>).
+    /// </summary>
+    public bool IsBusy
+    {
+        get
+        {
+            AutomationElement? progress = MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("StatusProgressBar"));
+            return progress != null && !progress.IsOffscreen;
+        }
+    }
+
+    /// <summary>
     /// Polls the status bar until the indeterminate <c>StatusProgressBar</c> is hidden (i.e. <c>IsBusy == false</c>).
     /// </summary>
     public void WaitUntilNotBusy(TimeSpan? timeout = null)
     {
         Retry.WhileTrue(
-            () =>
-            {
-                AutomationElement? progress = MainWindow.FindFirstDescendant(cf => cf.ByAutomationId("StatusProgressBar"));
-                return progress != null && !progress.IsOffscreen;
-            },
+            () => IsBusy,
             timeout ?? TimeSpan.FromSeconds(20),
             TimeSpan.FromMilliseconds(200));
+    }
+
+    /// <summary>
+    /// Expands the top-level menu <paramref name="menuAutomationId"/> and invokes its item <paramref name="itemAutomationId"/>
+    /// through UIA patterns, so no mouse input is needed.
+    /// </summary>
+    public void InvokeMenuItem(string menuAutomationId, string itemAutomationId)
+    {
+        AutomationElement menu = FindById(menuAutomationId);
+        if (menu.Patterns.ExpandCollapse.IsSupported)
+        {
+            menu.Patterns.ExpandCollapse.Pattern.Expand();
+        }
+        else
+        {
+            menu.Click();
+        }
+
+        // Submenu items live in a popup, which UIA can expose as a separate top-level window of the process.
+        RetryResult<AutomationElement?> found = Retry.WhileNull(
+            () => MainWindow.FindFirstDescendant(cf => cf.ByAutomationId(itemAutomationId))
+                ?? _app.GetAllTopLevelWindows(_automation)
+                    .Select(w => w.FindFirstDescendant(cf => cf.ByAutomationId(itemAutomationId)))
+                    .FirstOrDefault(e => e != null),
+            TimeSpan.FromSeconds(10),
+            TimeSpan.FromMilliseconds(150));
+
+        AutomationElement item = found.Result
+            ?? throw new InvalidOperationException($"Menu item '{itemAutomationId}' was not found under menu '{menuAutomationId}'.");
+        Invoke(item);
+    }
+
+    /// <summary>
+    /// Invokes <paramref name="element"/> through the UIA <c>InvokePattern</c>, falling back to a mouse click.
+    /// </summary>
+    public static void Invoke(AutomationElement element)
+    {
+        if (element.Patterns.Invoke.IsSupported)
+        {
+            element.Patterns.Invoke.Pattern.Invoke();
+        }
+        else
+        {
+            element.Click();
+        }
     }
 
     /// <summary>
@@ -111,36 +167,30 @@ public sealed class StockMonitorAppFixture : IDisposable
     public void SelectMainTab(int tabIndex)
     {
         AutomationElement tabControl = FindById("MainTabControl");
-        AutomationElement[]? tabItems = null;
+        AutomationElement[] tabItems = [];
 
+        // The Syncfusion peer lists the main tab headers as direct children in no fixed order (the selected one last)
+        // and replaces their AutomationIds with the header text, so order them by position on screen.
+        // FindAllDescendants would also return the Positions view's nested sub-tabs.
         Retry.WhileTrue(
             () =>
             {
-                tabItems = tabControl.FindAllDescendants(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.TabItem));
-                return tabItems == null || tabItems.Length <= tabIndex;
+                tabItems = tabControl.FindAllChildren(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.TabItem))
+                    .OrderBy(t => t.BoundingRectangle.Left)
+                    .ToArray();
+                return tabItems.Length <= tabIndex;
             },
             TimeSpan.FromSeconds(10),
             TimeSpan.FromMilliseconds(150));
 
-        if (tabItems == null || tabItems.Length <= tabIndex)
+        if (tabItems.Length <= tabIndex)
         {
-            throw new InvalidOperationException($"MainTabControl only exposed {tabItems?.Length ?? 0} TabItems; cannot select index {tabIndex}.");
+            throw new InvalidOperationException($"MainTabControl only exposed {tabItems.Length} TabItems; cannot select index {tabIndex}.");
         }
 
-        // Use pure UIA SelectionItemPattern (does not require Win32 SendInput or hijack the mouse cursor)
-        AutomationElement targetTab = tabItems[tabIndex];
-        if (targetTab.Patterns.SelectionItem.IsSupported)
-        {
-            targetTab.Patterns.SelectionItem.Pattern.Select();
-        }
-        else if (targetTab.Patterns.Invoke.IsSupported)
-        {
-            targetTab.Patterns.Invoke.Pattern.Invoke();
-        }
-        else
-        {
-            targetTab.Click();
-        }
+        // TabItemExt ignores the UIA Invoke pattern and offers no SelectionItem pattern, and SetFocus does not select it
+        // while the window is in the background. A click posted to the window selects the tab without moving the cursor.
+        BackgroundMouse.PostLeftClick(MainWindow.Properties.NativeWindowHandle.Value, tabItems[tabIndex]);
 
         WaitUntilNotBusy();
     }

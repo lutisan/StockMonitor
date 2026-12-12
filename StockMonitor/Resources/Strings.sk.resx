@@ -344,6 +344,41 @@
   <data name="Menu_ImportXtb" xml:space="preserve"><value>_Importovať</value></data>
   <data name="Menu_Export" xml:space="preserve"><value>_Exportovať výpis...</value></data>
   <data name="Menu_Exit" xml:space="preserve"><value>_Ukončiť</value></data>
+  <data name="Menu_McpAccess" xml:space="preserve"><value>MCP _server</value></data>
+  <data name="Tip_Menu_McpAccess" xml:space="preserve"><value>Umožniť AI asistentom, napríklad Claude, Gemini alebo Codex, čítať otvorené portfólio cez lokálny MCP server: len tento počítač, len na čítanie, chránené prístupovým tokenom</value></data>
+  <data name="Menu_McpEnable" xml:space="preserve"><value>_Zapnúť...</value></data>
+  <data name="Menu_McpDisable" xml:space="preserve"><value>_Vypnúť</value></data>
+  <data name="Menu_McpCopySetup" xml:space="preserve"><value>_Kopírovať nastavenie klienta</value></data>
+  <data name="Tip_Menu_McpCopySetup" xml:space="preserve"><value>Skopíruje, čo MCP klient potrebuje na pripojenie, vrátane prístupového tokenu: príkaz na spustenie alebo položku konfigurácie na vloženie</value></data>
+  <data name="Menu_McpSetup_Other" xml:space="preserve"><value>Iný MCP klient (URL a hlavička)</value></data>
+  <data name="Tip_McpSetup_ClaudeCode" xml:space="preserve"><value>Spustite príkaz v termináli.</value></data>
+  <data name="Tip_McpSetup_ClaudeDesktop" xml:space="preserve"><value>Pridajte položku stockmonitor do mcpServers v súbore claude_desktop_config.json: v %LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc pre aplikáciu z Microsoft Store, v %APPDATA%\Claude pre iné inštalácie. Pred úpravou ukončite Claude Desktop cez ikonu v oblasti oznámení a potom ho znova spustite. Vyžaduje Node.js: Claude Desktop sa k lokálnym HTTP serverom pripája cez most mcp-remote.</value></data>
+  <data name="Tip_McpSetup_Antigravity" xml:space="preserve"><value>Spustite príkaz v termináli (Antigravity CLI, agy). Antigravity IDE číta tú istú konfiguráciu, ~/.gemini/config/mcp_config.json.</value></data>
+  <data name="Tip_McpSetup_GeminiCli" xml:space="preserve"><value>Spustite príkaz v termináli.</value></data>
+  <data name="Tip_McpSetup_Codex" xml:space="preserve"><value>Pridajte ho do súboru %USERPROFILE%\.codex\config.toml, ktorý čítajú Codex CLI aj rozšírenie pre IDE.</value></data>
+  <data name="Tip_McpSetup_GitHubCopilot" xml:space="preserve"><value>Pridajte položku stockmonitor do mcpServers v súbore %USERPROFILE%\.copilot\mcp-config.json (GitHub Copilot vo VS Code a Copilot CLI).</value></data>
+  <data name="Tip_McpSetup_Other" xml:space="preserve"><value>Zadajte URL servera a hlavičku Authorization v nastaveniach svojho MCP klienta, s transportom Streamable HTTP.</value></data>
+  <data name="Menu_McpRegenerateToken" xml:space="preserve"><value>_Vytvoriť nový prístupový token...</value></data>
+  <data name="Tip_Menu_McpRegenerateToken" xml:space="preserve"><value>Vytvorí nový prístupový token; MCP klienti so starým tokenom stratia prístup</value></data>
+  <data name="Dlg_McpEnableTitle" xml:space="preserve"><value>Zapnúť MCP server</value></data>
+  <data name="Dlg_McpEnablePrompt" xml:space="preserve"><value>Kým je MCP server zapnutý, AI asistenti na tomto počítači, ktorí majú prístupový token (napríklad Claude Code, Gemini CLI alebo OpenAI Codex), môžu čítať portfólio otvorené v StockMonitore: pozície, sumy, dividendy, hotovostné operácie, daňové pravidlá a cestu k súboru. Čo prečítajú, sa odošle poskytovateľovi AI asistenta, napríklad spoločnosti Anthropic pri Claude. Nemôžu nič zmeniť.&#xA;&#xA;Server počúva len na {0}. Zostane zapnutý aj po reštarte, kým ho nevypnete.&#xA;&#xA;Potom zvoľte Súbor &gt; MCP server &gt; Kopírovať nastavenie klienta a vyberte svojho asistenta.</value></data>
+  <data name="Btn_McpEnable" xml:space="preserve"><value>Zapnúť</value></data>
+  <data name="Dlg_McpRegenerateTitle" xml:space="preserve"><value>Nový prístupový token</value></data>
+  <data name="Dlg_McpRegeneratePrompt" xml:space="preserve"><value>MCP klienti, ktorí používajú aktuálny token, okamžite stratia prístup.&#xA;&#xA;Potom znova skopírujte nastavenie klienta a aktualizujte každého klienta. Napríklad pri Claude Code pred spustením nového príkazu spustite „claude mcp remove {0} --scope user“.</value></data>
+  <data name="Btn_McpRegenerate" xml:space="preserve"><value>Vytvoriť nový</value></data>
+  <data name="Status_McpStarting" xml:space="preserve"><value>MCP: spúšťa sa...</value></data>
+  <data name="Status_McpRunning" xml:space="preserve"><value>MCP: {0}</value></data>
+  <data name="Status_McpUnavailable" xml:space="preserve"><value>MCP: port {0} nie je dostupný</value></data>
+  <data name="Status_McpFailed" xml:space="preserve"><value>MCP: nebeží</value></data>
+  <data name="Tip_McpRunning" xml:space="preserve"><value>MCP server je zapnutý. AI asistenti s prístupovým tokenom môžu čítať otvorené portfólio na {0}. Vypnete ho v ponuke Súbor &gt; MCP server.</value></data>
+  <data name="Tip_McpUnavailable" xml:space="preserve"><value>MCP server je zapnutý, ale nemôže počúvať na porte {0}: {1}&#xA;Zatvorte program, ktorý port používa, a server vypnite a znova zapnite; alebo nastavte Mcp:Port v appconfig.json a reštartujte StockMonitor.</value></data>
+  <data name="Tip_McpFailed" xml:space="preserve"><value>MCP server je zapnutý, ale nepodarilo sa ho spustiť: {0}</value></data>
+  <data name="Msg_McpEnabled" xml:space="preserve"><value>MCP server je zapnutý na {0}. Ďalej: Súbor &gt; MCP server &gt; Kopírovať nastavenie klienta.</value></data>
+  <data name="Msg_McpNotRunning" xml:space="preserve"><value>MCP server je zapnutý, ale nepodarilo sa ho spustiť: {0}</value></data>
+  <data name="Msg_McpDisabled" xml:space="preserve"><value>MCP server je vypnutý.</value></data>
+  <data name="Msg_McpSetupCopied" xml:space="preserve"><value>Nastavenie pre {0} je skopírované. {1} Obsahuje prístupový token, preto ho nikomu neukazujte.</value></data>
+  <data name="Msg_McpCopyFailed" xml:space="preserve"><value>Nepodarilo sa kopírovať do schránky: {0}</value></data>
+  <data name="Msg_McpTokenRegenerated" xml:space="preserve"><value>Nový prístupový token je vytvorený. MCP klienti so starým tokenom už nemajú prístup.</value></data>
   <data name="Dlg_OpenPortfolioTitle" xml:space="preserve"><value>Otvoriť StockMonitor portfólio (.json)</value></data>
   <data name="Dlg_SavePortfolioTitle" xml:space="preserve"><value>Uložiť StockMonitor portfólio (.json)</value></data>
   <data name="Dlg_UnsavedTitle" xml:space="preserve"><value>Neuložené zmeny</value></data>

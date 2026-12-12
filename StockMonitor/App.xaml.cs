@@ -4,7 +4,9 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using StockMonitor.Mcp;
 using StockMonitor.Services;
 using StockMonitor.ViewModels;
 using Syncfusion.Licensing;
@@ -40,7 +42,12 @@ public partial class App : Application
 
         SfSkinManager.ApplyThemeAsDefaultStyle = true;
 
+        IConfigurationRoot configuration = AppConfiguration.Build();
+        string appVersion = typeof(App).Assembly.GetName().Version?.ToString() ?? "unknown";
+
         ServiceCollection services = new();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddSingleton(McpServerOptions.FromConfiguration(configuration));
         services.AddSingleton<IFileDialogService, WpfFileDialogService>();
         services.AddSingleton<AppPreferencesService>();
         services.AddSingleton<FrankfurterFxRateProvider>();
@@ -50,6 +57,26 @@ public partial class App : Application
         services.AddSingleton<PortfolioCalculationService>();
         PluginLoader.RegisterExportPlugins(services);
         services.AddSingleton<MainViewModel>();
+        services.AddSingleton<IPortfolioReadSource>(sp =>
+            new DispatcherPortfolioReadSource(sp.GetRequiredService<MainViewModel>(), Dispatcher));
+        services.AddSingleton(sp => new PortfolioSnapshotService(
+            sp.GetRequiredService<IPortfolioReadSource>(),
+            TimeProvider.System,
+            appVersion));
+        services.AddSingleton(sp =>
+        {
+            AppPreferencesService preferences = sp.GetRequiredService<AppPreferencesService>();
+            return new McpServerHost(
+                sp.GetRequiredService<McpServerOptions>(),
+                sp.GetRequiredService<PortfolioSnapshotService>(),
+                appVersion,
+                preferences.GetMcpToken);
+        });
+        services.AddSingleton(sp => new McpAccessViewModel(
+            sp.GetRequiredService<McpServerHost>(),
+            sp.GetRequiredService<McpServerOptions>(),
+            sp.GetRequiredService<AppPreferencesService>(),
+            sp.GetRequiredService<IFileDialogService>()));
         services.AddTransient<MainWindow>();
 
         Services = services.BuildServiceProvider();
@@ -59,6 +86,36 @@ public partial class App : Application
         MainWindow window = Services.GetRequiredService<MainWindow>();
         MainWindow = window;
         window.Show();
+
+        // The MCP server is off until the user turns it on in File > MCP server; the choice persists.
+        _ = Services.GetRequiredService<McpAccessViewModel>().StartIfEnabledAsync();
+    }
+
+    /// <summary>Stops the MCP server, if running, before the application exits.</summary>
+    /// <param name="e">Exit event arguments.</param>
+    protected override void OnExit(ExitEventArgs e)
+    {
+        StopMcpServer();
+        base.OnExit(e);
+    }
+
+    private static void StopMcpServer()
+    {
+        if (Services?.GetService<McpServerHost>() is not { IsRunning: true } host)
+        {
+            return;
+        }
+
+        try
+        {
+            using CancellationTokenSource graceful = new(TimeSpan.FromSeconds(2));
+            // Run off the UI thread so no continuation can wait for the dispatcher that is shutting down.
+            Task.Run(() => host.StopAsync(graceful.Token)).Wait(TimeSpan.FromSeconds(3));
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[MCP] Error while stopping the server: {ex.Message}");
+        }
     }
 
     private static void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

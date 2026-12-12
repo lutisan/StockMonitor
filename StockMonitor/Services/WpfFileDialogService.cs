@@ -620,6 +620,61 @@ public sealed class WpfFileDialogService : IFileDialogService
     }
 
     /// <inheritdoc />
+    public bool ShowConfirmation(string title, string message, string confirmButtonText)
+    {
+        LocalizationService loc = LocalizationService.Instance;
+        Window dialog = CreateThemedModalWindow(title, width: 520);
+        bool confirmed = false;
+
+        StackPanel root = new() { Margin = new Thickness(16) };
+        root.Children.Add(new TextBlock
+        {
+            Text = message,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 16)
+        });
+
+        StackPanel buttons = new()
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+
+        Button confirmBtn = new()
+        {
+            Content = confirmButtonText,
+            Padding = new Thickness(12, 6, 12, 6),
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        confirmBtn.Click += (_, _) =>
+        {
+            confirmed = true;
+            dialog.DialogResult = true;
+            dialog.Close();
+        };
+
+        // Cancel is both the default and the cancel button, so Enter or Esc never confirms by accident.
+        Button cancelBtn = new()
+        {
+            Content = loc.Get("Btn_Cancel"),
+            Padding = new Thickness(12, 6, 12, 6),
+            IsDefault = true,
+            IsCancel = true
+        };
+
+        buttons.Children.Add(confirmBtn);
+        buttons.Children.Add(cancelBtn);
+        root.Children.Add(buttons);
+
+        dialog.Content = root;
+        dialog.ShowDialog();
+        return confirmed;
+    }
+
+    /// <inheritdoc />
+    public void CopyToClipboard(string text) => Clipboard.SetText(text);
+
+    /// <inheritdoc />
     public void OpenUrlInExternalBrowser(string url)
     {
         if (!string.IsNullOrWhiteSpace(url))

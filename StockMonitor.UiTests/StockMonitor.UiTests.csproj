@@ -30,4 +30,21 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- The ProjectReference copies StockMonitor.exe here but not its plugin folders. Without Imports\ the launched app
+       cannot read the bundled XTB seed file and starts empty, so copy both folders from the host's output. -->
+  <Target Name="CopyHostPlugins" AfterTargets="Build">
+    <MSBuild Projects="..\StockMonitor\StockMonitor.csproj" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" ItemName="_StockMonitorHostTargetPath" />
+    </MSBuild>
+    <PropertyGroup>
+      <_StockMonitorHostDir>@(_StockMonitorHostTargetPath->'%(RootDir)%(Directory)')</_StockMonitorHostDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_StockMonitorHostImports Include="$(_StockMonitorHostDir)Imports\*" />
+      <_StockMonitorHostExports Include="$(_StockMonitorHostDir)Exports\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_StockMonitorHostImports)" DestinationFolder="$(TargetDir)Imports" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_StockMonitorHostExports)" DestinationFolder="$(TargetDir)Exports" SkipUnchangedFiles="true" />
+  </Target>
+
 </Project>

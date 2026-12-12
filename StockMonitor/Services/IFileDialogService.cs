@@ -110,6 +110,20 @@ public interface IFileDialogService
     void ShowError(string title, string message);
 
     /// <summary>
+    /// Asks the user to confirm an action. Cancel is the safe choice: it is selected by Esc and by closing the dialog.
+    /// </summary>
+    /// <param name="title">Dialog window title.</param>
+    /// <param name="message">What will happen if the user confirms.</param>
+    /// <param name="confirmButtonText">Text of the button that confirms, naming the action.</param>
+    /// <returns><see langword="true"/> if the user confirmed.</returns>
+    bool ShowConfirmation(string title, string message, string confirmButtonText);
+
+    /// <summary>Places text on the clipboard.</summary>
+    /// <param name="text">Text to copy.</param>
+    /// <exception cref="System.Runtime.InteropServices.ExternalException">The clipboard is in use by another program.</exception>
+    void CopyToClipboard(string text);
+
+    /// <summary>
     /// Launches the specified URL in the operating system's default web browser.
     /// </summary>
     /// <param name="url">Target HTTP/HTTPS URL.</param>

@@ -168,7 +168,7 @@ public sealed class YahooFinanceMarketDataProviderTests
     /// Verifies that for an XTB-imported open lot after <see cref="PortfolioDocument.ReportGeneratedUtc"/>:
     /// 1. Historical XTB open price stays fixed;
     /// 2. Live current price updates and clears stale <see cref="PositionLot.BrokerSaleOrCurrentValueEur"/>;
-    /// 3. Existing XTB dividends are preserved, near-duplicate Yahoo dividends (within ±10 days) are skipped,
+    /// 3. Existing XTB dividends are preserved, a Yahoo dividend the broker already paid is skipped,
     ///    and new post-report Yahoo dividends are appended.
     /// </summary>
     [Fact]
@@ -267,6 +267,133 @@ public sealed class YahooFinanceMarketDataProviderTests
         Assert.Equal(2, doc.Dividends.Count);
         Assert.Contains(doc.Dividends, d => d.IsFromBrokerReport && d.GrossAmountEur == 4.60m);
         Assert.Contains(doc.Dividends, d => !d.IsFromBrokerReport && d.DividendPerShareNative == 0.55m && d.PayDate.Date == postReportDivDate.Date);
+    }
+
+    /// <summary>
+    /// Verifies that Yahoo dividends, which are dated by their ex-dividend date, are not added again for an XTB lot when
+    /// the broker booked the payment weeks later (AbbVie: ex-date mid-January, paid mid-February). Only the dividend
+    /// paid after the report is added, and a withholding-tax adjustment is not mistaken for its payment.
+    /// </summary>
+    [Fact]
+    public async Task RefreshAllMarketDataAsync_XtbLot_SkipsYahooDividendsPaidByBrokerWeeksAfterExDate()
+    {
+        using TempTestDirectory tempDir = new();
+        DateTime[] exDates = [Utc(2025, 1, 15), Utc(2025, 4, 15), Utc(2025, 7, 15), Utc(2025, 10, 15), Utc(2026, 1, 15)];
+        using HttpClient http = new(DividendStub(exDates.Select(d => (d, 1.64m)).ToArray()));
+        YahooFinanceMarketDataProvider provider = new(http, tempDir.Path);
+
+        PositionLot lot = XtbLot("ABBV.US", "ABBV", Utc(2024, 12, 2));
+        List<DividendRecord> brokerRecords =
+        [
+            BrokerPayment(lot, Utc(2025, 2, 17)),
+            BrokerPayment(lot, Utc(2025, 5, 15)),
+            BrokerPayment(lot, Utc(2025, 8, 15)),
+            BrokerPayment(lot, Utc(2025, 11, 17)),
+            new DividendRecord
+            {
+                PositionLotId = lot.Id,
+                Ticker = lot.Ticker,
+                PayDate = Utc(2026, 1, 20),
+                WithholdingTaxEur = -0.5m,
+                NetAmountEur = 0.5m,
+                IsTaxAdjustment = true,
+                IsFromBrokerReport = true
+            }
+        ];
+
+        PortfolioDocument doc = new()
+        {
+            ReportGeneratedUtc = Utc(2026, 1, 31),
+            Lots = [lot],
+            Dividends = [.. brokerRecords]
+        };
+
+        (_, int fetchedDivs) = await provider.RefreshAllMarketDataAsync(doc);
+
+        Assert.Equal(1, fetchedDivs);
+        DividendRecord added = Assert.Single(doc.Dividends, d => !d.IsFromBrokerReport);
+        Assert.Equal(new DateTime(2026, 1, 15), added.PayDate.Date);
+        Assert.Equal(lot.Id, added.PositionLotId);
+        Assert.Equal(brokerRecords, doc.Dividends.Where(d => d.IsFromBrokerReport));
+    }
+
+    /// <summary>
+    /// Verifies that for a monthly payer each broker payment covers only one Yahoo dividend, so the dividend whose payment
+    /// is not yet in the report is the one added, not an earlier one.
+    /// </summary>
+    [Fact]
+    public async Task RefreshAllMarketDataAsync_MonthlyPayer_EachBrokerPaymentCoversOneYahooDividend()
+    {
+        using TempTestDirectory tempDir = new();
+        using HttpClient http = new(DividendStub(
+            (Utc(2024, 12, 31), 0.2685m),
+            (Utc(2025, 1, 30), 0.2685m),
+            (Utc(2025, 2, 27), 0.2685m)));
+        YahooFinanceMarketDataProvider provider = new(http, tempDir.Path);
+
+        PositionLot lot = XtbLot("O.US", "O", Utc(2024, 12, 2));
+        PortfolioDocument doc = new()
+        {
+            // The 27 February dividend is paid on 27 March, after the report.
+            ReportGeneratedUtc = Utc(2025, 3, 20),
+            Lots = [lot],
+            Dividends = [BrokerPayment(lot, Utc(2025, 1, 15)), BrokerPayment(lot, Utc(2025, 2, 27))]
+        };
+
+        (_, int fetchedDivs) = await provider.RefreshAllMarketDataAsync(doc);
+
+        Assert.Equal(1, fetchedDivs);
+        DividendRecord added = Assert.Single(doc.Dividends, d => !d.IsFromBrokerReport);
+        Assert.Equal(new DateTime(2025, 2, 27), added.PayDate.Date);
+    }
+
+    private static DateTime Utc(int year, int month, int day) => new(year, month, day, 0, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>Creates an open XTB-imported USD lot of 10 shares.</summary>
+    private static PositionLot XtbLot(string ticker, string yahooSymbol, DateTime openDate) => new()
+    {
+        CompanyName = ticker,
+        Ticker = ticker,
+        YahooSymbol = yahooSymbol,
+        StockCurrency = "USD",
+        CountryCode = "US",
+        Quantity = 10m,
+        OpenDate = openDate,
+        OpenPrice = 100m,
+        CurrentMarketPrice = 110m,
+        Source = DataSource.XtbImport
+    };
+
+    /// <summary>Creates a dividend payment booked by the broker for <paramref name="lot"/>.</summary>
+    private static DividendRecord BrokerPayment(PositionLot lot, DateTime payDate) => new()
+    {
+        PositionLotId = lot.Id,
+        Ticker = lot.Ticker,
+        PayDate = payDate,
+        GrossAmountEur = 15m,
+        WithholdingTaxEur = 2.25m,
+        NetAmountEur = 12.75m,
+        IsFromBrokerReport = true
+    };
+
+    /// <summary>Stubs Yahoo: the dividend request returns <paramref name="dividends"/>, every other request a USD quote.</summary>
+    private static StubHttpMessageHandler DividendStub(params (DateTime ExDate, decimal Amount)[] dividends)
+    {
+        string events = string.Join(",", dividends.Select(d =>
+        {
+            long unix = new DateTimeOffset(d.ExDate).ToUnixTimeSeconds();
+            return $$"""
+                "{{unix}}": { "amount": {{d.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture)}}, "date": {{unix}} }
+                """;
+        }));
+
+        return new StubHttpMessageHandler(req => req.RequestUri!.ToString().Contains("events=div")
+            ? StubHttpMessageHandler.JsonOk($$"""
+                { "chart": { "result": [{ "meta": { "currency": "USD", "regularMarketPrice": 120.00 }, "events": { "dividends": { {{events}} } } }] } }
+                """)
+            : StubHttpMessageHandler.JsonOk("""
+                { "chart": { "result": [{ "meta": { "currency": "USD", "regularMarketPrice": 120.00 } }] } }
+                """));
     }
 
     /// <summary>

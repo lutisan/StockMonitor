@@ -29,6 +29,12 @@ public sealed record YahooTickerMetadata(
 /// </summary>
 public sealed class YahooFinanceMarketDataProvider
 {
+    /// <summary>Days before a Yahoo ex-dividend date in which a broker payment still counts as that dividend.</summary>
+    private const int BrokerPaymentDaysBeforeExDate = 7;
+
+    /// <summary>Days after a Yahoo ex-dividend date in which a broker payment still counts as that dividend.</summary>
+    private const int BrokerPaymentDaysAfterExDate = 100;
+
     private static readonly HttpClient DefaultHttp = CreateHttpClient();
     private readonly HttpClient _http;
     private readonly string _cacheDir;
@@ -435,36 +441,46 @@ public sealed class YahooFinanceMarketDataProvider
                 continue;
             }
 
-            List<(DateTime PayDate, decimal AmountPerShare, string Currency)> events =
+            List<(DateTime ExDate, decimal AmountPerShare, string Currency)> events =
                 await TryFetchDividendEventsAsync(group.Key, minOpen, maxEnd, cancellationToken).ConfigureAwait(false);
 
             // Replace only previously fetched Yahoo API dividends for these lots; never touch XTB broker dividends
             HashSet<Guid> lotIds = lotsForSym.Select(l => l.Id).ToHashSet();
             doc.Dividends.RemoveAll(d => !d.IsFromBrokerReport && d.PositionLotId.HasValue && lotIds.Contains(d.PositionLotId.Value));
 
-            foreach ((DateTime payDate, decimal amountPerShare, string nativeCcy) in events)
+            // Broker payments of each lot, oldest first. Each Yahoo dividend claims at most one, so a payment is never
+            // used for two dividends (monthly payers). Tax adjustments are not payments.
+            Dictionary<Guid, List<DividendRecord>> unclaimedBrokerPayments = lotsForSym.ToDictionary(
+                l => l.Id,
+                l => doc.Dividends
+                    .Where(d => d.IsFromBrokerReport && !d.IsTaxAdjustment &&
+                                ((d.PositionLotId.HasValue && d.PositionLotId.Value == l.Id) ||
+                                 d.Ticker.Equals(l.Ticker, StringComparison.OrdinalIgnoreCase)))
+                    .OrderBy(d => d.PayDate)
+                    .ToList());
+
+            // Yahoo dates a dividend by its ex-dividend date; the stored PayDate of a Yahoo record is that date.
+            foreach ((DateTime exDate, decimal amountPerShare, string nativeCcy) in events)
             {
                 foreach (PositionLot lot in lotsForSym)
                 {
-                    if (lot.OpenDate.Date > payDate.Date)
+                    if (lot.OpenDate.Date > exDate.Date)
                     {
                         continue;
                     }
 
-                    if (lot.CloseDate.HasValue && lot.CloseDate.Value.Date < payDate.Date)
+                    if (lot.CloseDate.HasValue && lot.CloseDate.Value.Date < exDate.Date)
                     {
                         continue;
                     }
 
-                    // For XTB-imported lots, never duplicate or override broker dividends up to ReportGeneratedUtc
-                    bool hasBrokerMatch = doc.Dividends.Any(d =>
-                        d.IsFromBrokerReport &&
-                        ((d.PositionLotId.HasValue && d.PositionLotId.Value == lot.Id) ||
-                         d.Ticker.Equals(lot.Ticker, StringComparison.OrdinalIgnoreCase)) &&
-                        Math.Abs((d.PayDate.Date - payDate.Date).TotalDays) <= 10);
-
-                    if (hasBrokerMatch)
+                    // Never duplicate a dividend the broker report already holds: the broker books it on the pay
+                    // date, which is usually weeks after the ex-date.
+                    List<DividendRecord> brokerPayments = unclaimedBrokerPayments[lot.Id];
+                    int brokerPayment = brokerPayments.FindIndex(d => IsBrokerPaymentOf(d.PayDate, exDate));
+                    if (brokerPayment >= 0)
                     {
+                        brokerPayments.RemoveAt(brokerPayment);
                         continue;
                     }
 
@@ -476,13 +492,13 @@ public sealed class YahooFinanceMarketDataProvider
 
                     doc.Dividends.Add(new DividendRecord
                     {
-                        ExternalCashOperationId = $"YDIV-{lot.ExternalPositionId}-{payDate:yyyyMMdd}",
+                        ExternalCashOperationId = $"YDIV-{lot.ExternalPositionId}-{exDate:yyyyMMdd}",
                         PositionLotId = lot.Id,
                         ExternalPositionId = lot.ExternalPositionId,
                         CompanyName = lot.CompanyName,
                         Ticker = lot.Ticker,
                         Category = lot.Category,
-                        PayDate = payDate,
+                        PayDate = exDate,
                         DividendPerShareNative = normalizedDps,
                         NativeCurrency = recordCcy,
                         TaxRatePercent = lot.EffectiveDividendTaxRate,
@@ -495,6 +511,20 @@ public sealed class YahooFinanceMarketDataProvider
         }
 
         return addedCount;
+    }
+
+    /// <summary>
+    /// Checks whether a broker payment can be the dividend Yahoo reports with <paramref name="yahooExDate"/>. Pay dates
+    /// are usually 2 to 6 weeks after the ex-date, and up to about 3 months (for example Japanese stocks); the days
+    /// before allow for time zones and booking differences.
+    /// </summary>
+    /// <param name="brokerPayDate">Date the broker booked the payment.</param>
+    /// <param name="yahooExDate">Ex-dividend date from Yahoo.</param>
+    /// <returns><see langword="true"/> if the payment falls in the window.</returns>
+    private static bool IsBrokerPaymentOf(DateTime brokerPayDate, DateTime yahooExDate)
+    {
+        double daysAfterExDate = (brokerPayDate.Date - yahooExDate.Date).TotalDays;
+        return daysAfterExDate >= -BrokerPaymentDaysBeforeExDate && daysAfterExDate <= BrokerPaymentDaysAfterExDate;
     }
 
     private static string ResolveYahooSymbol(PositionLot lot) =>
@@ -615,13 +645,14 @@ public sealed class YahooFinanceMarketDataProvider
         }
     }
 
-    private async Task<List<(DateTime PayDate, decimal AmountPerShare, string Currency)>> TryFetchDividendEventsAsync(
+    /// <summary>Fetches dividends from Yahoo, dated by their ex-dividend date (the date the chart API reports).</summary>
+    private async Task<List<(DateTime ExDate, decimal AmountPerShare, string Currency)>> TryFetchDividendEventsAsync(
         string symbol,
         DateTime startUtc,
         DateTime endUtc,
         CancellationToken cancellationToken)
     {
-        List<(DateTime PayDate, decimal AmountPerShare, string Currency)> list = [];
+        List<(DateTime ExDate, decimal AmountPerShare, string Currency)> list = [];
         try
         {
             long period1 = new DateTimeOffset(DateTime.SpecifyKind(startUtc, DateTimeKind.Utc)).ToUnixTimeSeconds();
@@ -655,8 +686,8 @@ public sealed class YahooFinanceMarketDataProvider
                     item.TryGetProperty("amount", out JsonElement amtEl) &&
                     amtEl.TryGetDecimal(out decimal amt) && amt > 0m)
                 {
-                    DateTime payDate = DateTimeOffset.FromUnixTimeSeconds(dateEl.GetInt64()).UtcDateTime;
-                    list.Add((payDate, amt, ccy));
+                    DateTime exDate = DateTimeOffset.FromUnixTimeSeconds(dateEl.GetInt64()).UtcDateTime;
+                    list.Add((exDate, amt, ccy));
                 }
             }
         }
@@ -669,7 +700,7 @@ public sealed class YahooFinanceMarketDataProvider
             // Ignore transient network errors
         }
 
-        return list.OrderBy(x => x.PayDate).ToList();
+        return list.OrderBy(x => x.ExDate).ToList();
     }
 
     private async Task<List<StockPricePoint>?> TryFetchYahooChartAsync(

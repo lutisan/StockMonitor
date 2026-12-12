@@ -54,4 +54,35 @@ public sealed class LocalizationServiceTests
         Assert.Equal("NonExistent_Resource_Key", service.Get("NonExistent_Resource_Key"));
         Assert.Equal(string.Empty, service.Get("   "));
     }
+
+    /// <summary>
+    /// Verifies <c>Strings.resx</c> and <c>Strings.sk.resx</c> define the same keys, so no Slovak text silently falls
+    /// back to English, and that both translations of a format string use the same placeholders.
+    /// </summary>
+    [Fact]
+    public void EnglishAndSlovakResources_DefineTheSameKeysAndPlaceholders()
+    {
+        System.Resources.ResourceManager resources =
+            new("StockMonitor.Resources.Strings", typeof(LocalizationService).Assembly);
+        Dictionary<string, string> english = ReadStrings(resources, System.Globalization.CultureInfo.InvariantCulture);
+        Dictionary<string, string> slovak = ReadStrings(resources, System.Globalization.CultureInfo.GetCultureInfo("sk"));
+
+        Assert.NotEmpty(english);
+        Assert.Equal(english.Keys.Order(StringComparer.Ordinal), slovak.Keys.Order(StringComparer.Ordinal));
+        Assert.All(english, entry => Assert.True(
+            Placeholders(entry.Value).SetEquals(Placeholders(slovak[entry.Key])),
+            $"Placeholders differ for {entry.Key}."));
+
+        static Dictionary<string, string> ReadStrings(System.Resources.ResourceManager resources, System.Globalization.CultureInfo culture)
+        {
+            System.Resources.ResourceSet set = resources.GetResourceSet(culture, createIfNotExists: true, tryParents: false)
+                ?? throw new InvalidOperationException($"No resources for '{culture.Name}'.");
+            return set.Cast<System.Collections.DictionaryEntry>()
+                .Where(e => e.Value is string)
+                .ToDictionary(e => (string)e.Key, e => (string)e.Value!);
+        }
+
+        static HashSet<string> Placeholders(string text) =>
+            System.Text.RegularExpressions.Regex.Matches(text, @"\{\d+\}").Select(m => m.Value).ToHashSet();
+    }
 }

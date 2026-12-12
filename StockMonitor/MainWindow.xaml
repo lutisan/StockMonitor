@@ -94,6 +94,33 @@
                             </syncfusion:MenuItemAdv.ItemContainerStyle>
                         </syncfusion:MenuItemAdv>
                         <syncfusion:MenuItemSeparator />
+                        <!-- DataContext is McpAccessViewModel, set in MainWindow.xaml.cs -->
+                        <syncfusion:MenuItemAdv x:Name="McpAccessMenu"
+                                                Header="{Binding [Menu_McpAccess], Source={x:Static services:LocalizationService.Instance}}"
+                                                ToolTip="{Binding [Tip_Menu_McpAccess], Source={x:Static services:LocalizationService.Instance}}"
+                                                AutomationProperties.AutomationId="MenuMcpAccess">
+                            <syncfusion:MenuItemAdv Header="{Binding ToggleHeader}"
+                                                    Command="{Binding ToggleAccessCommand}"
+                                                    AutomationProperties.AutomationId="MenuItemMcpToggle" />
+                            <syncfusion:MenuItemAdv Header="{Binding [Menu_McpCopySetup], Source={x:Static services:LocalizationService.Instance}}"
+                                                    ToolTip="{Binding [Tip_Menu_McpCopySetup], Source={x:Static services:LocalizationService.Instance}}"
+                                                    ItemsSource="{Binding ClientSetups}"
+                                                    IsEnabled="{Binding IsAccessEnabled}"
+                                                    AutomationProperties.AutomationId="MenuMcpCopySetup">
+                                <syncfusion:MenuItemAdv.ItemContainerStyle>
+                                    <Style TargetType="{x:Type syncfusion:MenuItemAdv}">
+                                        <Setter Property="Header" Value="{Binding DisplayName}" />
+                                        <Setter Property="ToolTip" Value="{Binding ToolTip}" />
+                                        <Setter Property="Command" Value="{Binding Command}" />
+                                    </Style>
+                                </syncfusion:MenuItemAdv.ItemContainerStyle>
+                            </syncfusion:MenuItemAdv>
+                            <syncfusion:MenuItemAdv Header="{Binding [Menu_McpRegenerateToken], Source={x:Static services:LocalizationService.Instance}}"
+                                                    ToolTip="{Binding [Tip_Menu_McpRegenerateToken], Source={x:Static services:LocalizationService.Instance}}"
+                                                    Command="{Binding RegenerateTokenCommand}"
+                                                    AutomationProperties.AutomationId="MenuItemMcpRegenerateToken" />
+                        </syncfusion:MenuItemAdv>
+                        <syncfusion:MenuItemSeparator />
                         <syncfusion:MenuItemAdv Header="{Binding [Menu_Exit], Source={x:Static services:LocalizationService.Instance}}"
                                                 InputGestureText="Alt+F4"
                                                 Click="ExitMenuItem_Click"
@@ -171,6 +198,7 @@
                                ToolTip="{Binding [Tip_Account], Source={x:Static services:LocalizationService.Instance}}"
                                VerticalAlignment="Center" Opacity="0.75" Margin="0,0,4,0" />
                     <TextBlock Text="{Binding AccountNumber}"
+                               AutomationProperties.AutomationId="TxtAccountNumber"
                                ToolTip="{Binding [Tip_Account], Source={x:Static services:LocalizationService.Instance}}"
                                FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0" />
                     <TextBlock Text="{Binding [Lbl_OpenLots], Source={x:Static services:LocalizationService.Instance}}"
@@ -244,6 +272,17 @@
                            VerticalAlignment="Center"
                            Opacity="0.65"
                            FontSize="11" />
+                <!-- DataContext is McpAccessViewModel, set in MainWindow.xaml.cs; shown only while access is on -->
+                <TextBlock x:Name="McpStatusIndicator"
+                           Text="{Binding StatusText}"
+                           ToolTip="{Binding StatusToolTip}"
+                           Visibility="{Binding IsAccessEnabled, Converter={StaticResource BoolToVis}}"
+                           AutomationProperties.AutomationId="TxtMcpStatus"
+                           DockPanel.Dock="Right"
+                           VerticalAlignment="Center"
+                           FontSize="11"
+                           FontWeight="SemiBold"
+                           Margin="0,0,16,0" />
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
                     <ProgressBar Width="85"
                                  Height="10"

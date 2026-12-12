@@ -65,4 +65,68 @@ public sealed class AppPreferencesServiceTests
         AppPreferencesService reader = new(prefsPath, fakeDocsDir);
         Assert.Equal(fakeDocsDir, reader.GetInitialDirectory());
     }
+
+    /// <summary>Verifies the MCP server is off and no token exists until the user turns it on.</summary>
+    [Fact]
+    public void McpAccess_IsOffByDefault_WithoutToken()
+    {
+        using TempTestDirectory tempDir = new();
+
+        AppPreferencesService service = new(tempDir.FilePath("app_preferences.json"), tempDir.Path);
+
+        Assert.False(service.IsMcpEnabled());
+        Assert.Null(service.GetMcpToken());
+    }
+
+    /// <summary>Verifies preferences saved before the MCP server setting existed load with the server off.</summary>
+    [Fact]
+    public void McpAccess_IsOff_ForPreferencesFromEarlierVersions()
+    {
+        using TempTestDirectory tempDir = new();
+        string prefsPath = tempDir.FilePath("app_preferences.json");
+        File.WriteAllText(prefsPath, """{ "LastFilePath": "C:\\data\\portfolio.json" }""");
+
+        AppPreferencesService service = new(prefsPath, tempDir.Path);
+
+        Assert.False(service.IsMcpEnabled());
+        Assert.Null(service.GetMcpToken());
+        Assert.Equal(@"C:\data\portfolio.json", service.GetLastFilePath());
+    }
+
+    /// <summary>Verifies the on/off choice and the token persist, and the token is 32 random bytes in Base64Url.</summary>
+    [Fact]
+    public void McpEnabledAndToken_PersistAcrossInstances()
+    {
+        using TempTestDirectory tempDir = new();
+        string prefsPath = tempDir.FilePath("app_preferences.json");
+
+        AppPreferencesService writer = new(prefsPath, tempDir.Path);
+        string token = writer.GetOrCreateMcpToken();
+        writer.SetMcpEnabled(true);
+
+        Assert.Equal(token, writer.GetOrCreateMcpToken());
+        Assert.Matches("^[A-Za-z0-9_-]{43}$", token);
+        AppPreferencesService reader = new(prefsPath, tempDir.Path);
+        Assert.True(reader.IsMcpEnabled());
+        Assert.Equal(token, reader.GetMcpToken());
+
+        reader.SetMcpEnabled(false);
+        Assert.False(new AppPreferencesService(prefsPath, tempDir.Path).IsMcpEnabled());
+    }
+
+    /// <summary>Verifies a regenerated token replaces the old one on disk and differs from it.</summary>
+    [Fact]
+    public void RegenerateMcpToken_ReplacesPersistedToken()
+    {
+        using TempTestDirectory tempDir = new();
+        string prefsPath = tempDir.FilePath("app_preferences.json");
+        AppPreferencesService service = new(prefsPath, tempDir.Path);
+        string original = service.GetOrCreateMcpToken();
+
+        string regenerated = service.RegenerateMcpToken();
+
+        Assert.NotEqual(original, regenerated);
+        Assert.Equal(regenerated, service.GetMcpToken());
+        Assert.Equal(regenerated, new AppPreferencesService(prefsPath, tempDir.Path).GetMcpToken());
+    }
 }

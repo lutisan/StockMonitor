@@ -25,7 +25,6 @@
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
     <PackageReference Include="Syncfusion.UI.WPF.NET" Version="31.1.17" />
     <PackageReference Include="Syncfusion.Themes.Windows11Dark.WPF" Version="31.1.17" />
@@ -49,6 +48,12 @@
     <PackageReference Include="Syncfusion.Themes.Lime.WPF" Version="31.1.17" />
   </ItemGroup>
 
+  <!-- MCP server (Claude access): embedded Kestrel host serving Streamable HTTP on loopback. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\StockMonitor.Core\StockMonitor.Core.csproj" />
     <ProjectReference Include="..\StockMonitor.Export.Default\StockMonitor.Export.Default.csproj" ReferenceOutputAssembly="false" />
@@ -61,6 +66,9 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="Resources\stock_monitor.ico" />
+    <Content Include="appconfig.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
   <Target Name="CopyPlugins" AfterTargets="Build">
