@@ -23,7 +23,9 @@ internal sealed class McpServerHost : IAsyncDisposable
         "Amounts ending in 'Base' are in the base currency reported by get_app_state; amounts ending in 'Native' are in " +
         "the instrument's own trading currency; amounts ending in 'Eur' are in the broker account currency (EUR). " +
         "Market prices are as of the last sync shown in lastMarketSyncUtc. " +
-        "If isStale is true, the app was busy and the data is from capturedAtUtc.";
+        "If isStale is true, the app was busy and the data is from capturedAtUtc. " +
+        "List results are paged: when totalCount is larger than offset + returnedCount, call again with a higher offset. " +
+        "Date arguments use the yyyy-MM-dd format.";
 
     private readonly McpServerOptions _options;
     private readonly PortfolioSnapshotService _snapshotService;
@@ -142,7 +144,11 @@ internal sealed class McpServerHost : IAsyncDisposable
                 server.ServerInstructions = ServerInstructions;
             })
             .WithHttpTransport(http => http.Stateless = true)
-            .WithTools<AppStateTools>();
+            .WithTools<AppStateTools>()
+            .WithTools<PortfolioTools>()
+            .WithTools<CashTools>()
+            .WithTools<DividendTools>()
+            .WithTools<ReferenceDataTools>();
 
         WebApplication app = builder.Build();
 

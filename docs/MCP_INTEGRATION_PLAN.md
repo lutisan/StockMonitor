@@ -8,7 +8,11 @@
 > - Done: NuGet package + ASP.NET Core framework reference, `appconfig.json` with configurable port (section 2a);
 >   phase 2 data layer (section 3); phase 1 HTTP host with `get_app_state`, Host/Origin guard, started in Debug
 >   builds only (section 5).
-> - Not started: the remaining tools (phase 3), bearer token and UI switch (phase 4).
+> - Done: phase 3 tools (`get_portfolio`, `get_portfolio_history`, `list_cash_operations`, `list_dividends`,
+>   `list_tax_rules`, `list_ticker_mappings`, `resolve_ticker`) with filters and paging; list envelopes use
+>   `capturedAtUtc` + `isStale` (like `get_app_state`) instead of `generatedAtUtc`, and every list tool accepts
+>   `limit`/`offset`. Still to do for phase 3: end-to-end SDK test calling every tool, manual Inspector check.
+> - Not started: bearer token and UI switch (phase 4).
 >
 > Version 1 is **read-only**.
 
@@ -316,7 +320,7 @@ HTTP client transport (`ModelContextProtocol` client, already a transitive depen
 |---|---|---|
 | 1 | **Done.** Package and framework reference, `McpServerHost`, Host/Origin guard, `get_app_state`, started in Debug builds only | End-to-end tests pass with the SDK client (99/99); manual check with the running app still to do |
 | 2 | **Done.** DTOs, `PortfolioSnapshotBuilder`, `PortfolioSnapshotService`, document activity gate, summary computation shared with the UI | Unit tests pass (78/78); UI not yet checked in the running app |
-| 3 | The remaining seven tools with filters and paging | All tools callable from Inspector with sensible output |
+| 3 | **Mostly done.** The remaining seven tools with filters and paging (`Tools/*.cs`, `Dtos/ToolResultDtos.cs`, `Tools/ToolArguments.cs`) | Unit tests pass (146/146); Inspector check and end-to-end SDK test still to do |
 | 4 | Auth middleware, token, preferences, File-menu toggle, status bar, EN/SK strings, copy-command action | Security tests pass and access is off by default |
 | 5 | Integration test and manual checklist | Section 7 green |
 | 6 | README / AGENTS.md / architecture docs | Docs describe setup and security model |
