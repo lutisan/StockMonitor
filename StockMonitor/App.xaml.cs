@@ -4,7 +4,9 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using StockMonitor.Mcp;
 using StockMonitor.Services;
 using StockMonitor.ViewModels;
 using Syncfusion.Licensing;
@@ -40,7 +42,11 @@ public partial class App : Application
 
         SfSkinManager.ApplyThemeAsDefaultStyle = true;
 
+        IConfigurationRoot configuration = AppConfiguration.Build();
+
         ServiceCollection services = new();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddSingleton(McpServerOptions.FromConfiguration(configuration));
         services.AddSingleton<IFileDialogService, WpfFileDialogService>();
         services.AddSingleton<AppPreferencesService>();
         services.AddSingleton<FrankfurterFxRateProvider>();
