@@ -12,10 +12,39 @@ Over the course of two days, I built **StockMonitor** using almost pure vibe cod
 
 **StockMonitor** is a Windows desktop portfolio analytics application built with **.NET 10**, **WPF**, **Syncfusion Essential Studio for WPF (`31.1.17`)**, and **`CommunityToolkit.Mvvm`**. It tracks open and closed stock/ETF lots, multi-currency valuations with date-exact European Central Bank (ECB) exchange rates, live Yahoo Finance quotes and price history, dividend withholding tax rules, encrypted local JSON storage, a runtime plugin system for broker importers (`*.import.dll`) and report exporters (`*.export.dll`), and an optional read-only **MCP server** that lets AI assistants on your computer answer questions about the open portfolio.
 
+## At a Glance
+
+Import your broker report once, click **Sync Yahoo & ECB Rates**, and StockMonitor shows what you own, what it is worth today in your chosen currency, how much you earned on prices and dividends, and how much tax was withheld. Everything is calculated on your computer and saved in one JSON file, which you can protect with a password.
+
+The application has five tabs. The screenshots below show the built-in demo portfolio (**File → Demo**, account `DEMO-0001`) in the default `Windows11Dark` theme.
+
+**1. Positions (Open & Closed)**: every lot you hold or have sold, grouped by company. Select a row to see its daily price chart and to edit its details, manual prices, dividend tax override and notes.
+
+![Positions tab: daily price chart of the selected lot, its editable details, and the grouped positions grid](docs/images/tab-1-positions.png)
+
+**2. Summary & Overview**: totals for invested money, market value, capital gain, net dividends, total profit and return, allocation charts by company and by country, and one summary row per instrument.
+
+![Summary tab: total cards, allocation donut charts by company and country, and the per-instrument summary grid](docs/images/tab-2-summary.png)
+
+**3. Dividends**: net dividends and withholding tax per year, and a list of every payment with gross amount, tax rate, tax, net amount and yield.
+
+![Dividends tab: yearly net dividends vs. withholding tax chart and the dividend payments list](docs/images/tab-3-dividends.png)
+
+**4. Portfolio History**: portfolio value, invested capital and cumulative net dividends over time, with quarterly snapshots below.
+
+![Portfolio History tab: value, invested capital and cumulative dividends chart over time and the snapshots table](docs/images/tab-4-history.png)
+
+**5. Tickers, Tax Rules, Cash Flow & Settings**: how broker tickers map to Yahoo Finance symbols, withholding tax rates per country, and every cash operation from the broker report.
+
+![Settings tab: ticker mappings, withholding tax rules by country, and the cash operations list](docs/images/tab-5-settings.png)
+
+Each tab is described in detail in [6. Workspace Tabs Guide](#6-workspace-tabs-guide).
+
 ---
 
 ## Table of Contents
 
+- [At a Glance](#at-a-glance)
 - [Part 1 — User Manual](#part-1--user-manual)
   - [1. Getting Started](#1-getting-started)
   - [2. Managing Portfolio Files & Encryption](#2-managing-portfolio-files--encryption)
@@ -114,6 +143,8 @@ Open **File → Export** to see all installed export plugins discovered automati
 ---
 
 ## 6. Workspace Tabs Guide
+
+Screenshots of all five tabs are in [At a Glance](#at-a-glance).
 
 ### Tab 1 — Positions (Open & Closed)
 - **Top-Left Pane (`Stock Price Chart & Lot Details` / `Yahoo Finance Page`)**:
@@ -393,6 +424,19 @@ dotnet test StockMonitor.Tests\StockMonitor.Tests.csproj
 # Run FlaUI (UIA3) desktop UI end-to-end tests (uses isolated temp STOCKMONITOR_DATA_DIR)
 dotnet test StockMonitor.UiTests\StockMonitor.UiTests.csproj
 ```
+
+### Regenerating the README Screenshots
+The images in `docs/images/` come from `ReadmeScreenshotTests` in `StockMonitor.UiTests`. The test is skipped unless `STOCKMONITOR_SCREENSHOTS_DIR` names the output folder:
+
+```powershell
+$env:STOCKMONITOR_SCREENSHOTS_DIR = "$PWD\docs\images"
+dotnet test StockMonitor.UiTests\StockMonitor.UiTests.csproj --filter "FullyQualifiedName~ReadmeScreenshotTests"
+Remove-Item Env:STOCKMONITOR_SCREENSHOTS_DIR
+```
+
+- The test starts its own StockMonitor window in an isolated temporary data folder, so your own portfolio is never opened. It loads **File → Demo**, checks that the account is `DEMO-0001`, runs **Sync Yahoo & ECB Rates** (internet access needed), and saves one PNG per tab.
+- The window opens maximized, so the image size follows your screen. The test captures the window with Win32 `PrintWindow` and selects tabs with clicks posted to the window, so other windows covering it never appear in the images and your mouse cursor does not move.
+- Look through the images before you commit them: prices, dividends and dates change with every sync.
 
 ---
 

@@ -198,6 +198,7 @@
                                ToolTip="{Binding [Tip_Account], Source={x:Static services:LocalizationService.Instance}}"
                                VerticalAlignment="Center" Opacity="0.75" Margin="0,0,4,0" />
                     <TextBlock Text="{Binding AccountNumber}"
+                               AutomationProperties.AutomationId="TxtAccountNumber"
                                ToolTip="{Binding [Tip_Account], Source={x:Static services:LocalizationService.Instance}}"
                                FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0" />
                     <TextBlock Text="{Binding [Lbl_OpenLots], Source={x:Static services:LocalizationService.Instance}}"

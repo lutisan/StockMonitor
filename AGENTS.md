@@ -69,7 +69,7 @@ Read AGENTS.md, docs/ARCHITECTURE_AND_HANDOFF.md, and docs/PREHLAD3_SPECIFICATIO
 - `StockMonitor.Export.Default/`: `ExcelExportService` (workbook with native Excel charts) and `CsvExportService`, copied to `Exports\`.
 - `StockMonitor.Export.Pdf/`: `PdfExportService` and `PdfChartRenderer`, copied to `Exports\`.
 - `StockMonitor.Tests/`: xUnit unit tests. HTTP is stubbed (no internet access); MCP tests run a real server on `127.0.0.1`.
-- `StockMonitor.UiTests/`: FlaUI (UIA3) end-to-end tests against an isolated `STOCKMONITOR_DATA_DIR`.
+- `StockMonitor.UiTests/`: FlaUI (UIA3) end-to-end tests against an isolated `STOCKMONITOR_DATA_DIR`. A post-build step copies the host's `Imports\` and `Exports\` next to the test output's `StockMonitor.exe`. Syncfusion `TabItemExt` ignores UIA Invoke and selection, so `SelectMainTab` posts a mouse click to the window. `ReadmeScreenshotTests` regenerates `docs/images/tab-*.png` from the demo portfolio and is skipped unless `STOCKMONITOR_SCREENSHOTS_DIR` is set (README Part 2 section 7).
 
 The host references the plugin projects only for build order and copying (`ReferenceOutputAssembly="false"`), never at compile time.
 
