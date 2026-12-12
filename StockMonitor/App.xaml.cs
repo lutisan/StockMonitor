@@ -43,6 +43,7 @@ public partial class App : Application
         SfSkinManager.ApplyThemeAsDefaultStyle = true;
 
         IConfigurationRoot configuration = AppConfiguration.Build();
+        string appVersion = typeof(App).Assembly.GetName().Version?.ToString() ?? "unknown";
 
         ServiceCollection services = new();
         services.AddSingleton<IConfiguration>(configuration);
@@ -56,6 +57,16 @@ public partial class App : Application
         services.AddSingleton<PortfolioCalculationService>();
         PluginLoader.RegisterExportPlugins(services);
         services.AddSingleton<MainViewModel>();
+        services.AddSingleton<IPortfolioReadSource>(sp =>
+            new DispatcherPortfolioReadSource(sp.GetRequiredService<MainViewModel>(), Dispatcher));
+        services.AddSingleton(sp => new PortfolioSnapshotService(
+            sp.GetRequiredService<IPortfolioReadSource>(),
+            TimeProvider.System,
+            appVersion));
+        services.AddSingleton(sp => new McpServerHost(
+            sp.GetRequiredService<McpServerOptions>(),
+            sp.GetRequiredService<PortfolioSnapshotService>(),
+            appVersion));
         services.AddTransient<MainWindow>();
 
         Services = services.BuildServiceProvider();
@@ -65,6 +76,59 @@ public partial class App : Application
         MainWindow window = Services.GetRequiredService<MainWindow>();
         MainWindow = window;
         window.Show();
+
+#if DEBUG
+        // Until the File-menu switch exists (MCP plan, phase 4), the MCP server runs only in Debug builds.
+        _ = StartMcpServerAsync();
+#endif
+    }
+
+    /// <summary>Stops the MCP server, if running, before the application exits.</summary>
+    /// <param name="e">Exit event arguments.</param>
+    protected override void OnExit(ExitEventArgs e)
+    {
+        StopMcpServer();
+        base.OnExit(e);
+    }
+
+    private static async Task StartMcpServerAsync()
+    {
+        McpServerOptions options = Services.GetRequiredService<McpServerOptions>();
+        if (options.ConfigurationWarning is not null)
+        {
+            Debug.WriteLine($"[MCP] {options.ConfigurationWarning}");
+        }
+
+        McpServerHost host = Services.GetRequiredService<McpServerHost>();
+        try
+        {
+            await host.StartAsync();
+            Debug.WriteLine($"[MCP] Listening on {host.EndpointUrl}");
+        }
+        catch (Exception ex)
+        {
+            // Port in use or similar: the app keeps running without Claude access.
+            Debug.WriteLine($"[MCP] Server not started on {host.EndpointUrl}: {ex.Message}");
+        }
+    }
+
+    private static void StopMcpServer()
+    {
+        if (Services?.GetService<McpServerHost>() is not { IsRunning: true } host)
+        {
+            return;
+        }
+
+        try
+        {
+            using CancellationTokenSource graceful = new(TimeSpan.FromSeconds(2));
+            // Run off the UI thread so no continuation can wait for the dispatcher that is shutting down.
+            Task.Run(() => host.StopAsync(graceful.Token)).Wait(TimeSpan.FromSeconds(3));
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[MCP] Error while stopping the server: {ex.Message}");
+        }
     }
 
     private static void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

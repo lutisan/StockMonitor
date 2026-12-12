@@ -4,8 +4,12 @@
 > currently open in StockMonitor while the app is running, through an MCP server embedded in the WPF process
 > and served over local Streamable HTTP.
 >
-> **Status**: branch `v2/mcp-server`. Done: NuGet package + ASP.NET Core framework reference, `appconfig.json`
-> with configurable port, `McpServerOptions` registered in DI (section 2a). Not started: host, tools, security, UI.
+> **Status**: branch `v2/mcp-server`.
+> - Done: NuGet package + ASP.NET Core framework reference, `appconfig.json` with configurable port (section 2a);
+>   phase 2 data layer (section 3); phase 1 HTTP host with `get_app_state`, Host/Origin guard, started in Debug
+>   builds only (section 5).
+> - Not started: the remaining tools (phase 3), bearer token and UI switch (phase 4).
+>
 > Version 1 is **read-only**.
 
 ---
@@ -17,7 +21,7 @@
 | # | Tool | What it returns | Source in the app |
 |---|---|---|---|
 | 0 | `get_app_state` | Opened file, encrypted/dirty flags, account number, report date, base currency, last market sync, counts, busy flag | `MainViewModel` (`StorageFilePath`, `IsEncrypted`, `IsDirty`, `AccountNumber`, `ReportDateUtc`, `SelectedBaseCurrency`, `IsBusy`) + `PortfolioDocument.Settings.LastMarketSyncUtc` |
-| 1 | `get_portfolio` | The whole active portfolio: summary totals, allocations, and every lot (open and closed) | `PortfolioDocument.Lots` after `RecalculateAll`, summary from `ComputeSummarySnapshot` |
+| 1 | `get_portfolio` | The whole active portfolio: summary totals, allocations, and every lot (open and closed) | `PortfolioDocument.Lots` after `RecalculateAll`, summary from `PortfolioSummaryCalculator` |
 | 2 | `list_cash_operations` | All imported cash operations | `PortfolioDocument.CashFlows` (`AccountCashFlowRecord`) |
 | 3 | `list_tax_rules` | Dividend withholding-tax rules by country | `PortfolioDocument.TaxRules` (`CountryTaxRule`) |
 | 4 | `list_ticker_mappings` | The dynamic ticker mapper: broker ticker → Yahoo symbol, country, currency, category, manual-override flag | `PortfolioDocument.TickerMappings` (`TickerMapping`) |
@@ -84,13 +88,17 @@ StockMonitor.exe (WPF, net10.0-windows)
 
 | File | Responsibility |
 |---|---|
-| `McpServerHost.cs` | Owns the `WebApplication` lifetime: `StartAsync`, `StopAsync`, port binding, error reporting (port in use). Registers bridge singletons resolved from `App.Services`. |
+| `McpServerHost.cs` | **Done.** Owns the `WebApplication` lifetime: `StartAsync` (throws `IOException` if the port is in use), `StopAsync`, `DisposeAsync`. Binds `IPAddress.Loopback` explicitly, stateless Streamable HTTP, server name/version/instructions, Debug-output logging at warning level. |
+| `McpRequestGuard.cs` | **Done.** Host/Origin checks (403). The bearer-token check is added here in phase 4. Replaces the planned `McpAuthMiddleware`; it runs as inline middleware before `MapMcp`. |
 | `McpServerOptions.cs` | **Done.** `Port` from `appconfig.json` (default `5123`). The on/off switch and token are user state, so they are persisted by `AppPreferencesService`, not in `appconfig.json`. |
-| `McpAuthMiddleware.cs` | Rejects requests without `Authorization: Bearer <token>` (constant-time compare), with a non-local `Host`, or with an `Origin` header that is not `null`/localhost (DNS-rebinding protection). |
-| `PortfolioSnapshotService.cs` | Produces a consistent snapshot: marshals to the WPF Dispatcher, waits for any in-flight recalculation, calls the builder, returns immutable DTOs. |
-| `PortfolioSnapshotBuilder.cs` | Pure functions: `PortfolioDocument` + view-model state → DTO records. No WPF dependency, so it is testable directly. |
-| `Dtos/*.cs` | `sealed record` DTOs: `AppStateDto`, `PortfolioDto`, `PortfolioSummaryDto`, `LotDto`, `CashOperationDto`, `TaxRuleDto`, `TickerMappingDto`, `ResolvedTickerDto`, `HistoryPointDto`, `DividendDto`, `DividendYearTotalDto`, `ListResult<T>`. |
-| `Tools/AppStateTools.cs` | `get_app_state` |
+| `PortfolioSnapshotService.cs` | **Done.** Returns a consistent `PortfolioSnapshot`; waits up to 10 s for running operations, then returns the last snapshot marked `IsStale`, or throws `PortfolioUnavailableException`. |
+| `PortfolioSnapshotBuilder.cs` | **Done.** Pure mapping of `PortfolioReadContext` → `PortfolioSnapshot`. No WPF dependency. |
+| `PortfolioSnapshot.cs` | **Done.** Immutable record holding app state, summary, allocations by ticker/country/currency, lots, cash operations, tax rules, ticker mappings, history, dividends, `CapturedAtUtc`, `IsStale`. |
+| `PortfolioReadContext.cs` | **Done.** What `MainViewModel` hands the builder: document, history, file path, encrypted/unsaved flags, base currency, status message. |
+| `IPortfolioReadSource.cs` | **Done.** Interface plus `DispatcherPortfolioReadSource`, which marshals reads to the UI thread at `Background` priority. Tests use a fake. |
+| `PortfolioUnavailableException.cs` | **Done.** Derives from the SDK's `McpException`, so its message reaches Claude as a tool error. |
+| `Dtos/*.cs` | **Done** for snapshot data: `AppStateDto`, `PortfolioSummaryDto`, `AllocationSliceDto`, `LotDto`, `HistoryPointDto`, `CashOperationDto`, `TaxRuleDto`, `TickerMappingDto`, `DividendDto`. Phase 3 adds `ListResult<T>`, `ResolvedTickerDto`, `DividendYearTotalDto`. |
+| `Tools/AppStateTools.cs` | **Done.** `get_app_state` (read-only annotations, structured content). |
 | `Tools/PortfolioTools.cs` | `get_portfolio`, `get_portfolio_history` |
 | `Tools/CashTools.cs` | `list_cash_operations` |
 | `Tools/DividendTools.cs` | `list_dividends` |
@@ -101,8 +109,10 @@ StockMonitor.exe (WPF, net10.0-windows)
 | File | Change |
 |---|---|
 | `StockMonitor/StockMonitor.csproj` | **Done.** `<FrameworkReference Include="Microsoft.AspNetCore.App" />`, `<PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />`, `appconfig.json` copied to output. |
-| `StockMonitor/App.xaml.cs` | **Partly done** (configuration and options registered). Still to do: register `PortfolioSnapshotService` and `McpServerHost`; start the host after `MainWindow.Show()` when enabled; add `OnExit` that stops it (bounded wait, e.g. 2 s). |
-| `StockMonitor/ViewModels/MainViewModel.cs` | Add a recalculation gate (see section 3), an `internal` read accessor for the current document and state used only by the snapshot service, and the MCP on/off command plus status text. |
+| `StockMonitor/App.xaml.cs` | **Done for now**: configuration, `McpServerOptions`, `IPortfolioReadSource`, `PortfolioSnapshotService` and `McpServerHost` registered. The host starts after `MainWindow.Show()` in Debug builds only (`#if DEBUG`); start failures are written to the debugger output and the app keeps running. `OnExit` stops it (2 s graceful, 3 s hard limit, off the UI thread). Phase 4 replaces `#if DEBUG` with the user's on/off preference. |
+| `StockMonitor/ViewModels/MainViewModel.cs` | **Partly done**: `DocumentActivityGate` entered by `RunWithStatusTimerAsync`, `ReloadFromDocumentAsync` and `RecalculateAndRefreshAsync`; `_hasLoadedDocument`; `internal ReadDocumentWhenIdleAsync`; summary now from `PortfolioSummaryCalculator`. Still to do: MCP on/off command and status text. |
+| `StockMonitor/Services/PortfolioSummaryCalculator.cs` (new) | **Done.** `PortfolioSummary` record and `Compute(doc)`, moved verbatim from `MainViewModel` (`SummarySnapshot` / `ComputeSummarySnapshot`). |
+| `StockMonitor/Services/DocumentActivityGate.cs` (new) | **Done.** Thread-safe, nestable counter of document operations with `WaitForIdleAsync`. |
 | `StockMonitor/Services/AppPreferencesService.cs` | Persist `McpEnabled`, `McpPort`, `McpToken` in `AppPreferences`. |
 | `StockMonitor/MainWindow.xaml` | File menu: **Claude access (MCP)** toggle and **Copy Claude Code command**. Status bar: "MCP: 127.0.0.1:5123" indicator when running. |
 | `StockMonitor/Resources/Strings.resx`, `Strings.sk.resx` | EN and SK strings for the new menu items, status text and errors. |
@@ -113,25 +123,31 @@ StockMonitor.exe (WPF, net10.0-windows)
 
 ## 3. Data consistency and threading
 
-**Why this needs care.** `RecalculateAndRefreshAsync` runs `PortfolioCalculationService.RecalculateAll(_document)`
-inside `Task.Run`, so it mutates the same `PositionLot` instances on a thread-pool thread, while UI edits mutate
-them on the UI thread. MCP requests arrive on Kestrel threads. Reading `_document` directly from a tool could
-return half-recalculated values.
+**Why this needs care.** The document is changed off the UI thread in several places, not only during
+recalculation: `RecalculateAll` and `SynchronizeDocumentMappings` run in `Task.Run`, imports run in `Task.Run`,
+and the Yahoo and Frankfurter providers update lots after `ConfigureAwait(false)`. UI edits change it on the UI
+thread. MCP requests arrive on Kestrel threads. Reading `_document` directly from a tool could return half-updated values.
 
-**Rules:**
+**Implemented design:**
 
 1. **Never return model objects.** Tools return DTO records copied from the models. The models are
    `ObservableObject`s with `[JsonIgnore]` UI properties, and they keep changing after the call returns.
-2. **Copy on the UI thread, outside a recalculation.**
-   - Add `private readonly SemaphoreSlim _recalcGate = new(1, 1);` to `MainViewModel`. `RecalculateAndRefreshAsync`
-     holds it from before `Task.Run` until the new collections have been assigned.
-   - `PortfolioSnapshotService.GetAsync()` does `Dispatcher.InvokeAsync(async () => { await gate.WaitAsync(timeout); try { return builder.Build(...); } finally { gate.Release(); } }).Task.Unwrap()`.
-   - Timeout of about 10 s. If it expires, the tool returns an MCP error ("StockMonitor is recalculating, try again").
-3. **Not loaded yet.** While `MainViewModel` is still initializing (`_isInitializing`), or no document is loaded,
-   tools return an error result with a clear message instead of an empty portfolio.
-4. **Encrypted files.** Tools read only the in-memory, already-decrypted document. The password and the
-   `DocumentEncryptionKey` never leave `MainViewModel`.
-5. **Cost.** Snapshots are built per request (hundreds of lots, cheap). A version-counter cache can be added later
+2. **One gate for every document operation.** `DocumentActivityGate` is a nestable counter. `MainViewModel`
+   enters it in `RunWithStatusTimerAsync` (which wraps every command, sync, import, load and chart load),
+   `ReloadFromDocumentAsync` and `RecalculateAndRefreshAsync`. Existing behaviour is unchanged: operations are not
+   serialized or delayed, they are only counted.
+3. **Copy on the UI thread when idle.** `DispatcherPortfolioReadSource` marshals the read to the UI thread at
+   `Background` priority. `MainViewModel.ReadDocumentWhenIdleAsync` waits until the gate is idle, re-checks after
+   every wait, then runs the builder synchronously. Operations start on the UI thread, so none can begin during
+   the copy.
+4. **Busy app.** `PortfolioSnapshotService` waits up to 10 s. After that it returns the last snapshot with
+   `IsStale = true`, or throws `PortfolioUnavailableException` ("busy … try again shortly") if there is none.
+   Long operations include a market sync and a password prompt while opening a file.
+5. **Not loaded yet.** Until the first `ReloadFromDocumentAsync` completes, reads throw
+   `PortfolioUnavailableException` instead of returning an empty portfolio.
+6. **Encrypted files.** Tools read only the in-memory, already-decrypted document. The password and the
+   `DocumentEncryptionKey` are not part of `PortfolioReadContext`.
+7. **Cost.** Snapshots are built per request (hundreds of lots, cheap). A version-counter cache can be added later
    if profiling shows a need.
 
 ---
@@ -147,23 +163,27 @@ General conventions:
 - List tools accept `limit` (default 500, max 5000) and `offset` (default 0). `totalCount` tells Claude whether to page.
 - Unknown filter values (for example an unknown `type`) produce an error result that lists the valid values.
 
-### 0. `get_app_state()`
-`{ file, isEncrypted, isDirty, accountNumber, reportDateUtc, baseCurrency, lastMarketSyncUtc, openLots, closedLots, tickers, cashOperations, dividends, isBusy, statusMessage, appVersion }`
+### 0. `get_app_state()` (implemented)
+`{ state: { file, isEncrypted, hasUnsavedChanges, accountNumber, reportGeneratedUtc, baseCurrency, lastMarketSyncUtc, openLots, closedLots, tickers, cashOperations, dividends, statusMessage, appVersion }, capturedAtUtc, isStale }`
+(there is no `isBusy`: a fresh snapshot is only taken when idle). Returned as JSON text and as structured content.
 
 ### 1. `get_portfolio(status = "all" | "open" | "closed", ticker?, includeLots = true, limit, offset)`
 - `summary`: `openLotsCount, closedLotsCount, distinctInstrumentsCount, openInvestedBase, openMarketValueBase,
   openCapitalProfitBase, closedRealizedProfitBase, totalCapitalProfitBase, totalGrossDividendsBase,
   totalWithholdingTaxBase, totalNetDividendsBase, totalFreeFundsInterestBase, totalDepositsBase,
-  totalOverallProfitBase, totalOverallReturnPercent` (the existing `SummarySnapshot` fields; the computation is
-  extracted from `ComputeSummarySnapshot` so the UI and MCP share one code path).
-- `allocationByInstrument`, `allocationByCountry`: `{ label, valueBase, sharePercent }`.
-- `lots[]` (`LotDto`): `id, externalPositionId, ticker, companyName, yahooSymbol, category, countryCode,
-  stockCurrency, status, tradeType, quantity, openDate, closeDate, openPrice, closeOrCurrentPrice,
-  currentMarketPrice, openCost, openCostBase, closeOrCurrentValue, closeOrCurrentValueBase, capitalProfitLoss,
-  capitalProfitLossBase, capitalReturnPercent, grossDividends, withholdingTax, netDividends, netDividendsBase,
-  spinoffProceedsBase, totalProfitBase, totalReturnPercent, effectiveDividendTaxRate, openCommission,
-  closeCommission, swap, rollover, stopLoss, takeProfit, isOpenPriceManual, isClosePriceManual, comment, source`.
-- Excluded: sparkline points, UI-only properties, merged position IDs.
+  totalOverallProfitBase, totalOverallReturnPercent` (from `PortfolioSummaryCalculator`, the same code the UI uses).
+- `allocationByTicker`, `allocationByCountry`, `allocationByCurrency`: `{ label, valueBase, sharePercent }`, open
+  lots only, every group (the UI chart shows only the top 14 instruments).
+- `lots[]` (`LotDto`). `*Native` amounts are in `stockCurrency`, `*Base` amounts in the base currency:
+  `id, externalPositionId, ticker, companyName, yahooSymbol, category, countryCode, stockCurrency, status, tradeType,
+  quantity, openDate, closeDate, openPriceNative, closeOrCurrentPriceNative, currentMarketPriceNative,
+  openCostNative, closeOrCurrentValueNative, capitalProfitLossNative, openPriceBase, closeOrCurrentPriceBase,
+  openCostBase, closeOrCurrentValueBase, capitalProfitLossBase, capitalReturnPercent, grossDividendsBase,
+  withholdingTaxBase, netDividendsBase, spinoffProceedsBase, totalProfitBase, totalReturnPercent,
+  effectiveDividendTaxRatePercent, openCommission, closeCommission, secFee, financialTransactionTax, swap, rollover,
+  stopLoss, takeProfit, isOpenPriceManual, isClosePriceManual, comment, source`.
+  `PositionLot.GrossDividends` and `WithholdingTax` are already in the base currency, hence the `Base` suffix in the DTO.
+- Excluded: sparkline points, UI-only properties, merged position IDs, broker EUR cross-check values.
 
 ### 2. `list_cash_operations(type?, ticker?, from?, to?, limit, offset)`
 - `type` is one of the `CashOperationType` names; the list is generated from the enum.
@@ -192,36 +212,48 @@ General conventions:
 
 ## 5. Hosting and security
 
-```csharp
-// McpServerHost.StartAsync (sketch)
-WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
-builder.WebHost.UseUrls($"http://127.0.0.1:{options.Port}");
-builder.Services.AddSingleton(App.Services.GetRequiredService<PortfolioSnapshotService>());
-builder.Services
-    .AddMcpServer(o => o.ServerInfo = new() { Name = "StockMonitor", Version = appVersion })
-    .WithHttpTransport(o => o.Stateless = true)
-    .WithTools<AppStateTools>()
-    .WithTools<PortfolioTools>()
-    .WithTools<CashTools>()
-    .WithTools<DividendTools>()
-    .WithTools<ReferenceDataTools>();
+Implemented in `Mcp/McpServerHost.cs` (phase 1):
 
-_app = builder.Build();
-_app.UseMiddleware<McpAuthMiddleware>();
-_app.MapMcp("/mcp");
-await _app.StartAsync(ct);
+```csharp
+WebApplicationBuilder builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
+{
+    ContentRootPath = AppContext.BaseDirectory,
+    ApplicationName = typeof(McpServerHost).Assembly.GetName().Name
+});
+builder.Logging.ClearProviders();
+builder.Logging.AddDebug();
+builder.Logging.SetMinimumLevel(LogLevel.Warning);
+builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, port)); // ignores ASPNETCORE_URLS
+builder.Services.AddSingleton(_snapshotService);
+builder.Services
+    .AddMcpServer(s =>
+    {
+        s.ServerInfo = new Implementation { Name = "StockMonitor", Version = _appVersion };
+        s.ServerInstructions = ServerInstructions; // explains Base/Native/Eur suffixes, staleness
+    })
+    .WithHttpTransport(http => http.Stateless = true)
+    .WithTools<AppStateTools>();                // phase 3 adds the other tool classes here
+
+WebApplication app = builder.Build();
+app.Use(/* McpRequestGuard: 403 on bad Host/Origin */);
+app.MapMcp("/mcp");
+await app.StartAsync(ct);
 ```
 
-- **Loopback only**: bind `127.0.0.1`, never `0.0.0.0` or `*`.
-- **Token**: 32 random bytes (`RandomNumberGenerator`), Base64Url, generated when access is first enabled and
+- **Loopback only** (done): Kestrel listens on `IPAddress.Loopback`, never `0.0.0.0` or `*`.
+- **Host/Origin checks** (done, `McpRequestGuard`): `Host` must be `127.0.0.1` or `localhost` on the configured port.
+  `Origin` must be absent or an http(s) loopback origin; `Origin: null` (sandboxed frames, local files) is rejected
+  because any web page can produce it. Rejections return 403 before MCP sees the request.
+- **Token** (phase 4): 32 random bytes (`RandomNumberGenerator`), Base64Url, generated when access is first enabled and
   stored in the app preferences under `%LocalAppData%\StockMonitor\`. A **Regenerate token** action is available.
-  The token is never logged.
-- **Host/Origin checks**: `Host` must be `127.0.0.1:{port}` or `localhost:{port}`. A browser `Origin` that is not
-  localhost is rejected with 403.
-- **Off by default**. Enabling it is an explicit File-menu action and persists across restarts.
-- **Failure handling**: if the port is in use, show a localized status-bar message and keep the app running.
-  No unhandled exception reaches `DispatcherUnhandledException`.
-- **Logging**: Kestrel and MCP logs go to `%LocalAppData%\StockMonitor\mcp.log` (warning level and up), never to stdout.
+  The token is never logged. Checked in `McpRequestGuard` with a constant-time compare.
+- **Off by default** (phase 4). Until then the server starts only in Debug builds. Enabling it will be an explicit
+  File-menu action that persists across restarts.
+- **Failure handling**: a port conflict makes `StartAsync` throw `IOException`; `App` catches it and keeps running
+  (done). Phase 4 shows it as a localized status-bar message.
+- **Logging**: warnings and errors go to the debugger output window (done). A `%LocalAppData%\StockMonitor\mcp.log`
+  file is optional for phase 4.
+- **Shutdown**: `App.OnExit` stops the server off the UI thread (2 s graceful, 3 s hard limit) (done).
 - **Privacy**: whatever a tool returns is sent to Claude. The File-menu item shows a one-time explanation when access is enabled.
 
 ---
@@ -253,8 +285,16 @@ Claude desktop app (`claude_desktop_config.json`, requires Node.js):
 ## 7. Testing
 
 **Unit tests** (`StockMonitor.Tests`, which already references the WPF project and has `InternalsVisibleTo`):
-- `PortfolioSnapshotBuilderTests`: map a seeded `PortfolioDocument` (existing XTB seed/test helpers) and assert
-  DTO fields, base-currency labelling, status/ticker filters, paging, and history downsampling.
+- **Done** `PortfolioSnapshotBuilderTests` (8 tests, data from `McpTestData`): summary equals the UI calculation,
+  app state, native vs base lot amounts, lot ordering, allocations over open lots only and not truncated, empty
+  document, ordering of cash/dividends/history/tax rules/mappings, snapshot independent of later document changes.
+- **Done** `PortfolioSnapshotServiceTests` (7 tests): fresh snapshot when idle, busy error, stale fallback, caller
+  cancellation, "not loaded" propagation, `DocumentActivityGate` nesting/idempotent dispose/cancellable wait.
+- **Done** `McpServerHostTests` (21 tests): real Kestrel on a free loopback port called through the SDK's
+  `McpClient` + `HttpClientTransport`: server name/version/instructions, `get_app_state` listed as read-only,
+  camelCase JSON result, busy app reported as a tool error, hostile `Origin`/`Host` rejected with 403, port conflict
+  throws `IOException`, stop releases the port, and 13 `McpRequestGuard` rule cases.
+- Phase 3: filters, paging, and history downsampling tests for the tools.
 - `McpAuthMiddlewareTests`: missing token → 401, wrong token → 401, foreign `Origin` → 403, foreign `Host` → 403, valid → pass.
 - `ListResult` paging edge cases: offset past the end, limit clamped to the maximum.
 
@@ -274,8 +314,8 @@ HTTP client transport (`ModelContextProtocol` client, already a transitive depen
 
 | Phase | Work | Done when |
 |---|---|---|
-| 1 | Package and framework reference, `McpServerHost`, `get_app_state` only, started unconditionally in Debug builds | MCP Inspector lists and calls `get_app_state` |
-| 2 | DTOs, `PortfolioSnapshotBuilder`, `PortfolioSnapshotService`, recalculation gate, summary computation shared with the UI | Builder unit tests pass and the UI summary is unchanged |
+| 1 | **Done.** Package and framework reference, `McpServerHost`, Host/Origin guard, `get_app_state`, started in Debug builds only | End-to-end tests pass with the SDK client (99/99); manual check with the running app still to do |
+| 2 | **Done.** DTOs, `PortfolioSnapshotBuilder`, `PortfolioSnapshotService`, document activity gate, summary computation shared with the UI | Unit tests pass (78/78); UI not yet checked in the running app |
 | 3 | The remaining seven tools with filters and paging | All tools callable from Inspector with sensible output |
 | 4 | Auth middleware, token, preferences, File-menu toggle, status bar, EN/SK strings, copy-command action | Security tests pass and access is off by default |
 | 5 | Integration test and manual checklist | Section 7 green |
