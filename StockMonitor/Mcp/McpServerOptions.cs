@@ -3,7 +3,7 @@ using Microsoft.Extensions.Configuration;
 namespace StockMonitor.Mcp;
 
 /// <summary>
-/// Settings for the embedded MCP server that gives Claude read access to the opened portfolio,
+/// Settings for the embedded MCP server that gives AI assistants read access to the opened portfolio,
 /// bound from the <c>Mcp</c> section of <c>appconfig.json</c>.
 /// </summary>
 public sealed class McpServerOptions
@@ -32,7 +32,7 @@ public sealed class McpServerOptions
     /// </summary>
     public string? ConfigurationWarning { get; init; }
 
-    /// <summary>Gets the URL Claude connects to, for example <c>http://127.0.0.1:5123/mcp</c>.</summary>
+    /// <summary>Gets the URL MCP clients connect to, for example <c>http://127.0.0.1:5123/mcp</c>.</summary>
     public string EndpointUrl => $"http://{BindAddress}:{Port}{EndpointPath}";
 
     /// <summary>

@@ -1,6 +1,6 @@
 namespace StockMonitor.Mcp.Dtos;
 
-/// <summary>State of the running StockMonitor app, as reported to Claude.</summary>
+/// <summary>State of the running StockMonitor app, as reported to MCP clients.</summary>
 /// <param name="File">Full path of the opened portfolio file, or <see langword="null"/> for an unsaved document.</param>
 /// <param name="IsEncrypted">Whether the opened file is password-protected.</param>
 /// <param name="HasUnsavedChanges">Whether the document has changes that are not saved yet.</param>

@@ -1,7 +1,7 @@
 namespace StockMonitor.Mcp.Dtos;
 
 /// <summary>
-/// Envelope returned by the list tools: one page of <typeparamref name="T"/> items plus the context Claude needs to
+/// Envelope returned by the list tools: one page of <typeparamref name="T"/> items plus the context an AI assistant needs to
 /// interpret them (opened file, base currency, capture time) and to page through the rest.
 /// </summary>
 /// <typeparam name="T">Item type.</typeparam>

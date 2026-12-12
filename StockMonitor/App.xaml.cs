@@ -63,10 +63,20 @@ public partial class App : Application
             sp.GetRequiredService<IPortfolioReadSource>(),
             TimeProvider.System,
             appVersion));
-        services.AddSingleton(sp => new McpServerHost(
+        services.AddSingleton(sp =>
+        {
+            AppPreferencesService preferences = sp.GetRequiredService<AppPreferencesService>();
+            return new McpServerHost(
+                sp.GetRequiredService<McpServerOptions>(),
+                sp.GetRequiredService<PortfolioSnapshotService>(),
+                appVersion,
+                preferences.GetMcpToken);
+        });
+        services.AddSingleton(sp => new McpAccessViewModel(
+            sp.GetRequiredService<McpServerHost>(),
             sp.GetRequiredService<McpServerOptions>(),
-            sp.GetRequiredService<PortfolioSnapshotService>(),
-            appVersion));
+            sp.GetRequiredService<AppPreferencesService>(),
+            sp.GetRequiredService<IFileDialogService>()));
         services.AddTransient<MainWindow>();
 
         Services = services.BuildServiceProvider();
@@ -77,10 +87,8 @@ public partial class App : Application
         MainWindow = window;
         window.Show();
 
-#if DEBUG
-        // Until the File-menu switch exists (MCP plan, phase 4), the MCP server runs only in Debug builds.
-        _ = StartMcpServerAsync();
-#endif
+        // The MCP server is off until the user turns it on in File > MCP server; the choice persists.
+        _ = Services.GetRequiredService<McpAccessViewModel>().StartIfEnabledAsync();
     }
 
     /// <summary>Stops the MCP server, if running, before the application exits.</summary>
@@ -89,27 +97,6 @@ public partial class App : Application
     {
         StopMcpServer();
         base.OnExit(e);
-    }
-
-    private static async Task StartMcpServerAsync()
-    {
-        McpServerOptions options = Services.GetRequiredService<McpServerOptions>();
-        if (options.ConfigurationWarning is not null)
-        {
-            Debug.WriteLine($"[MCP] {options.ConfigurationWarning}");
-        }
-
-        McpServerHost host = Services.GetRequiredService<McpServerHost>();
-        try
-        {
-            await host.StartAsync();
-            Debug.WriteLine($"[MCP] Listening on {host.EndpointUrl}");
-        }
-        catch (Exception ex)
-        {
-            // Port in use or similar: the app keeps running without Claude access.
-            Debug.WriteLine($"[MCP] Server not started on {host.EndpointUrl}: {ex.Message}");
-        }
     }
 
     private static void StopMcpServer()

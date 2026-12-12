@@ -344,6 +344,41 @@
   <data name="Menu_ImportXtb" xml:space="preserve"><value>_Import</value></data>
   <data name="Menu_Export" xml:space="preserve"><value>_Export Report...</value></data>
   <data name="Menu_Exit" xml:space="preserve"><value>E_xit</value></data>
+  <data name="Menu_McpAccess" xml:space="preserve"><value>MCP _server</value></data>
+  <data name="Tip_Menu_McpAccess" xml:space="preserve"><value>Let AI assistants such as Claude, Gemini or Codex read the open portfolio through a local MCP server: this computer only, read-only, protected by an access token</value></data>
+  <data name="Menu_McpEnable" xml:space="preserve"><value>_Turn on...</value></data>
+  <data name="Menu_McpDisable" xml:space="preserve"><value>Turn _off</value></data>
+  <data name="Menu_McpCopySetup" xml:space="preserve"><value>Copy client _setup</value></data>
+  <data name="Tip_Menu_McpCopySetup" xml:space="preserve"><value>Copies what an MCP client needs to connect, including the access token: a command to run or a configuration entry to paste</value></data>
+  <data name="Menu_McpSetup_Other" xml:space="preserve"><value>Other MCP client (URL and header)</value></data>
+  <data name="Tip_McpSetup_ClaudeCode" xml:space="preserve"><value>Run the command in a terminal.</value></data>
+  <data name="Tip_McpSetup_ClaudeDesktop" xml:space="preserve"><value>Add the stockmonitor entry to mcpServers in %APPDATA%\Claude\claude_desktop_config.json, then restart Claude Desktop. Needs Node.js: Claude Desktop reaches local HTTP servers through the mcp-remote bridge.</value></data>
+  <data name="Tip_McpSetup_Antigravity" xml:space="preserve"><value>Run the command in a terminal (Antigravity CLI, agy). The Antigravity IDE reads the same configuration, ~/.gemini/config/mcp_config.json.</value></data>
+  <data name="Tip_McpSetup_GeminiCli" xml:space="preserve"><value>Run the command in a terminal.</value></data>
+  <data name="Tip_McpSetup_Codex" xml:space="preserve"><value>Add it to %USERPROFILE%\.codex\config.toml, which the Codex CLI and IDE extension read.</value></data>
+  <data name="Tip_McpSetup_GitHubCopilot" xml:space="preserve"><value>Add the stockmonitor entry to mcpServers in %USERPROFILE%\.copilot\mcp-config.json (GitHub Copilot in VS Code and the Copilot CLI).</value></data>
+  <data name="Tip_McpSetup_Other" xml:space="preserve"><value>Enter the server URL and the Authorization header in your MCP client's settings, with the Streamable HTTP transport.</value></data>
+  <data name="Menu_McpRegenerateToken" xml:space="preserve"><value>_Regenerate access token...</value></data>
+  <data name="Tip_Menu_McpRegenerateToken" xml:space="preserve"><value>Creates a new access token; MCP clients using the old one lose access</value></data>
+  <data name="Dlg_McpEnableTitle" xml:space="preserve"><value>Turn on MCP server</value></data>
+  <data name="Dlg_McpEnablePrompt" xml:space="preserve"><value>While the MCP server is on, AI assistants on this computer that have the access token, such as Claude Code, Gemini CLI or OpenAI Codex, can read the portfolio open in StockMonitor: positions, amounts, dividends, cash operations, tax rules and the file path. What they read is sent to the assistant's AI provider, for example to Anthropic for Claude. They cannot change anything.&#xA;&#xA;The server listens only on {0}. It stays on after a restart until you turn it off.&#xA;&#xA;Next, choose File &gt; MCP server &gt; Copy client setup and pick your assistant.</value></data>
+  <data name="Btn_McpEnable" xml:space="preserve"><value>Turn on</value></data>
+  <data name="Dlg_McpRegenerateTitle" xml:space="preserve"><value>Regenerate access token</value></data>
+  <data name="Dlg_McpRegeneratePrompt" xml:space="preserve"><value>MCP clients that use the current token lose access immediately.&#xA;&#xA;Afterwards, copy the client setup again and update each client. For example, for Claude Code run 'claude mcp remove {0} --scope user' before running the new command.</value></data>
+  <data name="Btn_McpRegenerate" xml:space="preserve"><value>Regenerate</value></data>
+  <data name="Status_McpStarting" xml:space="preserve"><value>MCP: starting...</value></data>
+  <data name="Status_McpRunning" xml:space="preserve"><value>MCP: {0}</value></data>
+  <data name="Status_McpUnavailable" xml:space="preserve"><value>MCP: port {0} not available</value></data>
+  <data name="Status_McpFailed" xml:space="preserve"><value>MCP: not running</value></data>
+  <data name="Tip_McpRunning" xml:space="preserve"><value>The MCP server is on. AI assistants with the access token can read the open portfolio at {0}. Turn it off in File &gt; MCP server.</value></data>
+  <data name="Tip_McpUnavailable" xml:space="preserve"><value>The MCP server is on, but it cannot listen on port {0}: {1}&#xA;Close the program that uses the port, then turn the server off and on again; or set Mcp:Port in appconfig.json and restart StockMonitor.</value></data>
+  <data name="Tip_McpFailed" xml:space="preserve"><value>The MCP server is on, but it could not start: {0}</value></data>
+  <data name="Msg_McpEnabled" xml:space="preserve"><value>MCP server is on at {0}. Next: File &gt; MCP server &gt; Copy client setup.</value></data>
+  <data name="Msg_McpNotRunning" xml:space="preserve"><value>The MCP server is on, but it could not start: {0}</value></data>
+  <data name="Msg_McpDisabled" xml:space="preserve"><value>MCP server is off.</value></data>
+  <data name="Msg_McpSetupCopied" xml:space="preserve"><value>{0} setup copied. {1} It contains the access token, so keep it private.</value></data>
+  <data name="Msg_McpCopyFailed" xml:space="preserve"><value>Could not copy to the clipboard: {0}</value></data>
+  <data name="Msg_McpTokenRegenerated" xml:space="preserve"><value>New access token created. MCP clients using the old token no longer have access.</value></data>
   <data name="Dlg_OpenPortfolioTitle" xml:space="preserve"><value>Open StockMonitor Portfolio (.json)</value></data>
   <data name="Dlg_SavePortfolioTitle" xml:space="preserve"><value>Save StockMonitor Portfolio (.json)</value></data>
   <data name="Dlg_UnsavedTitle" xml:space="preserve"><value>Unsaved Changes</value></data>

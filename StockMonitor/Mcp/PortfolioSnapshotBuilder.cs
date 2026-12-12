@@ -98,7 +98,7 @@ internal static class PortfolioSnapshotBuilder
 
     /// <summary>
     /// Groups open lots by <paramref name="keySelector"/>. Unlike the UI chart (top 14 instruments),
-    /// every group is returned so Claude sees the complete allocation.
+    /// every group is returned so the assistant sees the complete allocation.
     /// </summary>
     private static List<AllocationSliceDto> BuildAllocation(List<PositionLot> openLots, Func<PositionLot, string> keySelector)
     {

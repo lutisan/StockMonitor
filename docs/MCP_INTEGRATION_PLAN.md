@@ -1,8 +1,9 @@
 # MCP Integration Plan — StockMonitor (HTTP transport)
 
-> **Goal**: let Claude (Claude Code, or the Claude desktop app through a bridge) read the portfolio that is
-> currently open in StockMonitor while the app is running, through an MCP server embedded in the WPF process
-> and served over local Streamable HTTP.
+> **Goal**: let AI assistants that run on the user's computer (for example Claude Code, Gemini CLI, OpenAI Codex or
+> GitHub Copilot) read the portfolio that is currently open in StockMonitor while the app is running, through an MCP
+> server embedded in the WPF process and served over local Streamable HTTP. MCP is client-agnostic; Claude is used as
+> the example in the text below.
 >
 > **Status**: branch `v2/mcp-server`.
 > - Done: NuGet package + ASP.NET Core framework reference, `appconfig.json` with configurable port (section 2a);
@@ -12,7 +13,9 @@
 >   `list_tax_rules`, `list_ticker_mappings`, `resolve_ticker`) with filters and paging; list envelopes use
 >   `capturedAtUtc` + `isStale` (like `get_app_state`) instead of `generatedAtUtc`, and every list tool accepts
 >   `limit`/`offset`. End-to-end SDK test calling every tool and manual Inspector check (v2.19.0) passed.
-> - Not started: bearer token and UI switch (phase 4).
+> - Done: phase 4 bearer token (401), **File > MCP server** submenu (turn on/off, **Copy client setup** for seven
+>   clients (section 6), regenerate token), status-bar indicator, EN/SK strings. The server is off by default in
+>   every build; the Debug-only start is gone. Manual check of the menu and of real clients with the token still to do.
 >
 > Version 1 is **read-only**.
 
@@ -60,7 +63,7 @@ StockMonitor.exe (WPF, net10.0-windows)
  ├─ App.OnStartup ── builds app DI container (unchanged) ── MainWindow / MainViewModel
  └─ McpServerHost (new)
      └─ Kestrel on http://127.0.0.1:{port}
-         ├─ McpAuthMiddleware      bearer token + Host/Origin checks
+         ├─ McpRequestGuard        Host/Origin checks (403), then bearer token (401)
          └─ MapMcp("/mcp")         ModelContextProtocol.AspNetCore, Streamable HTTP, stateless
              └─ Tool classes ──▶ PortfolioSnapshotService ──(Dispatcher + recalc gate)──▶ MainViewModel / PortfolioDocument
                                       └─ PortfolioSnapshotBuilder (pure mapping to DTOs, unit-testable)
@@ -93,7 +96,7 @@ StockMonitor.exe (WPF, net10.0-windows)
 | File | Responsibility |
 |---|---|
 | `McpServerHost.cs` | **Done.** Owns the `WebApplication` lifetime: `StartAsync` (throws `IOException` if the port is in use), `StopAsync`, `DisposeAsync`. Binds `IPAddress.Loopback` explicitly, stateless Streamable HTTP, server name/version/instructions, Debug-output logging at warning level. |
-| `McpRequestGuard.cs` | **Done.** Host/Origin checks (403). The bearer-token check is added here in phase 4. Replaces the planned `McpAuthMiddleware`; it runs as inline middleware before `MapMcp`. |
+| `McpRequestGuard.cs` | **Done.** Host/Origin checks (403), then the bearer-token check (401 with `WWW-Authenticate: Bearer`, constant-time compare). Replaces the planned `McpAuthMiddleware`; it runs as inline middleware before `MapMcp`. `McpServerHost` takes a token provider that it calls for every request, so a regenerated token applies at once. |
 | `McpServerOptions.cs` | **Done.** `Port` from `appconfig.json` (default `5123`). The on/off switch and token are user state, so they are persisted by `AppPreferencesService`, not in `appconfig.json`. |
 | `PortfolioSnapshotService.cs` | **Done.** Returns a consistent `PortfolioSnapshot`; waits up to 10 s for running operations, then returns the last snapshot marked `IsStale`, or throws `PortfolioUnavailableException`. |
 | `PortfolioSnapshotBuilder.cs` | **Done.** Pure mapping of `PortfolioReadContext` → `PortfolioSnapshot`. No WPF dependency. |
@@ -113,14 +116,17 @@ StockMonitor.exe (WPF, net10.0-windows)
 | File | Change |
 |---|---|
 | `StockMonitor/StockMonitor.csproj` | **Done.** `<FrameworkReference Include="Microsoft.AspNetCore.App" />`, `<PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />`, `appconfig.json` copied to output. |
-| `StockMonitor/App.xaml.cs` | **Done for now**: configuration, `McpServerOptions`, `IPortfolioReadSource`, `PortfolioSnapshotService` and `McpServerHost` registered. The host starts after `MainWindow.Show()` in Debug builds only (`#if DEBUG`); start failures are written to the debugger output and the app keeps running. `OnExit` stops it (2 s graceful, 3 s hard limit, off the UI thread). Phase 4 replaces `#if DEBUG` with the user's on/off preference. |
-| `StockMonitor/ViewModels/MainViewModel.cs` | **Partly done**: `DocumentActivityGate` entered by `RunWithStatusTimerAsync`, `ReloadFromDocumentAsync` and `RecalculateAndRefreshAsync`; `_hasLoadedDocument`; `internal ReadDocumentWhenIdleAsync`; summary now from `PortfolioSummaryCalculator`. Still to do: MCP on/off command and status text. |
+| `StockMonitor/App.xaml.cs` | **Done**: configuration, `McpServerOptions`, `IPortfolioReadSource`, `PortfolioSnapshotService`, `McpServerHost` (token provider = `AppPreferencesService.GetMcpToken`) and `McpAccessViewModel` registered. After `MainWindow.Show()`, `McpAccessViewModel.StartIfEnabledAsync` starts the host only if the user turned access on earlier. `OnExit` stops it (2 s graceful, 3 s hard limit, off the UI thread). |
+| `StockMonitor/ViewModels/MainViewModel.cs` | **Done**: `DocumentActivityGate` entered by `RunWithStatusTimerAsync`, `ReloadFromDocumentAsync` and `RecalculateAndRefreshAsync`; `_hasLoadedDocument`; `internal ReadDocumentWhenIdleAsync`; summary now from `PortfolioSummaryCalculator`. The MCP commands and status text are **not** here (see `McpAccessViewModel`): the server reads the portfolio through `MainViewModel`, so `MainViewModel` depending on the server would be a dependency cycle. |
+| `StockMonitor/ViewModels/McpAccessViewModel.cs` (new) | **Done.** Commands `ToggleAccess` (asks for confirmation before turning on), `RegenerateToken` (asks for confirmation), and `ClientSetups` (one `McpClientSetupItem` per client in `Mcp/McpClientSetup.cs`, each copying that client's setup); `StatusText`/`StatusToolTip` for the status bar (running, starting, port not available with the reason and what to do, other failure; `McpServerOptions.ConfigurationWarning` in the tooltip); `StatusMessageRequested`, which `MainWindow` forwards to the main status message. |
+| `StockMonitor/Services/IFileDialogService.cs`, `WpfFileDialogService.cs` | **Done.** `ShowConfirmation` (Cancel is the default and Esc button) and `CopyToClipboard`. |
 | `StockMonitor/Services/PortfolioSummaryCalculator.cs` (new) | **Done.** `PortfolioSummary` record and `Compute(doc)`, moved verbatim from `MainViewModel` (`SummarySnapshot` / `ComputeSummarySnapshot`). |
 | `StockMonitor/Services/DocumentActivityGate.cs` (new) | **Done.** Thread-safe, nestable counter of document operations with `WaitForIdleAsync`. |
-| `StockMonitor/Services/AppPreferencesService.cs` | Persist `McpEnabled`, `McpPort`, `McpToken` in `AppPreferences`. |
-| `StockMonitor/MainWindow.xaml` | File menu: **Claude access (MCP)** toggle and **Copy Claude Code command**. Status bar: "MCP: 127.0.0.1:5123" indicator when running. |
-| `StockMonitor/Resources/Strings.resx`, `Strings.sk.resx` | EN and SK strings for the new menu items, status text and errors. |
-| `README.md`, `AGENTS.md`, `docs/ARCHITECTURE_AND_HANDOFF.md` | New "Claude / MCP access" section and solution-map entries. |
+| `StockMonitor/Services/AppPreferencesService.cs` | **Done.** `McpEnabled` (default false) and `McpToken` in `AppPreferences`; `IsMcpEnabled`, `SetMcpEnabled`, `GetMcpToken`, `GetOrCreateMcpToken`, `RegenerateMcpToken`. The port stays in `appconfig.json` (section 2a), so there is no `McpPort` preference. |
+| `StockMonitor/Mcp/McpClientSetup.cs` (new) | **Done.** The supported clients and the exact text each one needs (section 6). Adding a client means one entry here plus `Tip_McpSetup_{Id}` in both resource files; a test fails if the strings are missing. |
+| `StockMonitor/MainWindow.xaml` | **Done.** File menu: **MCP server** submenu with **Turn on... / Turn off**, **Copy client setup** (one item per client, tooltip says where to run or paste it) and **Regenerate access token...** (the last two only while the server is on). Status bar: "MCP: 127.0.0.1:5123" indicator (`TxtMcpStatus`) while the server is on. |
+| `StockMonitor/Resources/Strings.resx`, `Strings.sk.resx` | **Done.** EN and SK strings for the menu items, dialogs, status text and messages; `LocalizationServiceTests` now checks that both files have the same keys and placeholders. |
+| `README.md`, `AGENTS.md`, `docs/ARCHITECTURE_AND_HANDOFF.md` | New "MCP server (AI assistants)" section and solution-map entries. |
 | `StockMonitor.Tests/*` | New tests (section 7). |
 
 ---
@@ -248,41 +254,52 @@ await app.StartAsync(ct);
 - **Host/Origin checks** (done, `McpRequestGuard`): `Host` must be `127.0.0.1` or `localhost` on the configured port.
   `Origin` must be absent or an http(s) loopback origin; `Origin: null` (sandboxed frames, local files) is rejected
   because any web page can produce it. Rejections return 403 before MCP sees the request.
-- **Token** (phase 4): 32 random bytes (`RandomNumberGenerator`), Base64Url, generated when access is first enabled and
-  stored in the app preferences under `%LocalAppData%\StockMonitor\`. A **Regenerate token** action is available.
-  The token is never logged. Checked in `McpRequestGuard` with a constant-time compare.
-- **Off by default** (phase 4). Until then the server starts only in Debug builds. Enabling it will be an explicit
-  File-menu action that persists across restarts.
-- **Failure handling**: a port conflict makes `StartAsync` throw `IOException`; `App` catches it and keeps running
-  (done). Phase 4 shows it as a localized status-bar message.
+- **Token** (done): 32 random bytes (`RandomNumberGenerator`), Base64Url (43 characters), generated when access is
+  first turned on and stored in `app_preferences.json` under `%LocalAppData%\StockMonitor\` (or `STOCKMONITOR_DATA_DIR`).
+  **Regenerate access token...** replaces it after a confirmation; the old token stops working on the next request.
+  The token is never logged or shown; it only leaves the app through **Copy client setup**. Checked in
+  `McpRequestGuard` with a constant-time compare; a missing, repeated or wrong `Authorization` header gets 401, and
+  Host/Origin are checked first, so a web page gets 403 either way. If no token exists, every request is rejected.
+- **Off by default** (done), in every build. Turning it on is an explicit File-menu action that persists across
+  restarts.
+- **Failure handling** (done): a port conflict makes `StartAsync` throw `IOException`; the app keeps running, access
+  stays on (so the next start retries), and the status bar shows "MCP: port 5123 not available", with the reason and
+  what to do in the tooltip.
 - **Logging**: warnings and errors go to the debugger output window (done). A `%LocalAppData%\StockMonitor\mcp.log`
   file is optional for phase 4.
 - **Shutdown**: `App.OnExit` stops the server off the UI thread (2 s graceful, 3 s hard limit) (done).
-- **Privacy**: whatever a tool returns is sent to Claude. The File-menu item shows a one-time explanation when access is enabled.
+- **Privacy** (done): whatever a tool returns is sent to the assistant's AI provider (for example Anthropic for
+  Claude). Every time the server is turned on, a confirmation dialog says what clients can read, that it is sent to
+  the provider, that nothing can be changed, and where the server listens
+  (shown on each turn-on rather than only the first, since turning on is rare and needs no extra stored flag).
 
 ---
 
-## 6. Connecting Claude
+## 6. Connecting MCP clients
 
-Claude Code (the app's **Copy Claude Code command** fills in port and token):
+**File > MCP server > Copy client setup** copies the text below with the port and token filled in
+(`Mcp/McpClientSetup.cs`, pinned by `McpClientSetupTests`). Formats follow each client's documentation as of
+December 2026.
 
-```powershell
-claude mcp add --transport http stockmonitor http://127.0.0.1:5123/mcp --header "Authorization: Bearer <token>"
-```
+| Client | What is copied | Where it goes |
+|---|---|---|
+| Claude Code | `claude mcp add --transport http --scope user stockmonitor http://127.0.0.1:5123/mcp --header "Authorization: Bearer <token>"` | Run in a terminal. `--scope user` makes it available in every project. |
+| Claude Desktop | `mcpServers` entry: `"command": "npx"`, `"args": ["-y", "mcp-remote", "<url>", "--header", "Authorization:${AUTH_HEADER}"]`, `"env": { "AUTH_HEADER": "Bearer <token>" }` | `%APPDATA%\Claude\claude_desktop_config.json`; needs Node.js. The header value is in `env` because Claude Desktop on Windows does not escape spaces in `args` (mcp-remote README). |
+| Google Antigravity | `agy mcp add --type http -H "Authorization: Bearer <token>" stockmonitor <url>` | Run in a terminal; writes `~/.gemini/config/mcp_config.json`, which the Antigravity IDE also reads. |
+| Gemini CLI | `gemini mcp add --transport http --scope user --header "Authorization: Bearer <token>" stockmonitor <url>` | Run in a terminal. (For unpaid and Google One users, Gemini CLI was replaced by Antigravity CLI in June 2026.) |
+| OpenAI Codex | `[mcp_servers.stockmonitor]` with `url = "<url>"` and `http_headers = { Authorization = "Bearer <token>" }` | `%USERPROFILE%\.codex\config.toml` (Codex CLI and IDE extension). |
+| GitHub Copilot | `mcpServers` entry: `"type": "http"`, `"url"`, `"headers": { "Authorization": "Bearer <token>" }`, `"tools": ["*"]` | `%USERPROFILE%\.copilot\mcp-config.json` (Copilot in VS Code and the Copilot CLI). |
+| Other MCP client | Name, URL, transport (Streamable HTTP) and the `Authorization` header as plain text | The client's settings (for example Cursor or Visual Studio). |
 
-Claude desktop app (`claude_desktop_config.json`, requires Node.js):
+Not supported, because the connection is made from the provider's cloud and cannot reach `127.0.0.1`:
+- **ChatGPT** (web): "ChatGPT connects to remote MCP servers"; it needs a public HTTPS URL or OpenAI's Secure MCP
+  Tunnel, only supports OAuth or no authentication, and custom MCP servers are limited to Business and
+  Enterprise/Edu plans. Use OpenAI Codex instead.
+- **Claude custom connectors** (Settings > Connectors in Claude and Claude Desktop): "Claude connects to your remote MCP
+  server from Anthropic's cloud infrastructure". Use the Claude Desktop entry above (local `mcp-remote` bridge).
 
-```json
-{
-  "mcpServers": {
-    "stockmonitor": {
-      "command": "npx",
-      "args": ["mcp-remote", "http://127.0.0.1:5123/mcp", "--header", "Authorization: Bearer ${STOCKMONITOR_MCP_TOKEN}"],
-      "env": { "STOCKMONITOR_MCP_TOKEN": "<token>" }
-    }
-  }
-}
-```
+After **Regenerate access token...**, update every client: for the command-based clients remove the server first
+(for example `claude mcp remove stockmonitor --scope user`), for the file-based ones replace the token in the file.
 
 ---
 
@@ -294,16 +311,27 @@ Claude desktop app (`claude_desktop_config.json`, requires Node.js):
   document, ordering of cash/dividends/history/tax rules/mappings, snapshot independent of later document changes.
 - **Done** `PortfolioSnapshotServiceTests` (7 tests): fresh snapshot when idle, busy error, stale fallback, caller
   cancellation, "not loaded" propagation, `DocumentActivityGate` nesting/idempotent dispose/cancellable wait.
-- **Done** `McpServerHostTests` (22 tests): real Kestrel on a free loopback port called through the SDK's
-  `McpClient` + `HttpClientTransport`: server name/version/instructions, `get_app_state` listed as read-only,
+- **Done** `McpServerHostTests` (43 tests): real Kestrel on a free loopback port called through the SDK's
+  `McpClient` + `HttpClientTransport` with the bearer token: server name/version/instructions, `get_app_state` listed as read-only,
   camelCase JSON result, busy app reported as a tool error, all eight tools listed as read-only and each called with
   string/number/boolean filters (`AllTools_AreListedAsReadOnly_AndCallableThroughSdkClient`, which also checks that an
   invalid `status` is a tool error listing the valid values), hostile `Origin`/`Host` rejected with 403, port conflict
   throws `IOException`, stop releases the port, and 13 `McpRequestGuard` rule cases. Only the busy-app test shortens
   the snapshot wait timeout (200 ms); the others use the 10 s default, because the first read in a freshly built test
-  process can exceed 200 ms and would be reported as busy.
+  process can exceed 200 ms and would be reported as busy. Phase 4 added: requests without a valid token (none, wrong,
+  truncated, `Basic`, bare token) get 401 with a Bearer challenge; a regenerated token applies to the next request; a
+  host without a token rejects everything; 12 bearer-rule cases and repeated `Authorization` headers for
+  `McpRequestGuard`. Hostile `Origin`/`Host` without a token still get 403.
+- **Done** `McpAccessViewModelTests` (9 tests, real host): off by default and nothing listens; declining the
+  confirmation changes nothing; turning on starts a token-protected server and persists, turning off stops it; an
+  earlier opt-in starts at launch without asking; port conflict shown and access kept on; regenerate locks out the old
+  token (and can be declined); every client's setup copied with the live endpoint and token, status message names
+  the client and never contains the token; clipboard failure reported.
+- **Done** `McpClientSetupTests` (8 tests): exact text for each client (commands, TOML table, JSON entries parsed and
+  checked, no spaces in Claude Desktop `args`), unique ids, and EN/SK menu name and instructions for every client.
+- **Done** `AppPreferencesServiceTests` (4 new): access off and no token by default, also for older preference files;
+  enabled flag and token persist; regenerate replaces the stored token.
 - Phase 3: filters, paging, and history downsampling tests for the tools.
-- `McpAuthMiddlewareTests`: missing token → 401, wrong token → 401, foreign `Origin` → 403, foreign `Host` → 403, valid → pass.
 - `ListResult` paging edge cases: offset past the end, limit clamped to the maximum.
 
 **Integration test** (**done**, `AllTools_AreListedAsReadOnly_AndCallableThroughSdkClient`): start `McpServerHost`
@@ -318,7 +346,8 @@ returns valid JSON.
    header after phase 4.
 2. Open an encrypted portfolio and confirm tools work after unlock and return the "not loaded" error before.
 3. Trigger **Sync Yahoo & ECB Rates** and call `get_portfolio` repeatedly during the sync; values must never be half-updated.
-4. `claude mcp add ...`, then ask Claude: "List my open positions", "What did I receive in dividends in 2025, net of tax?".
+4. Copy the client setup for an assistant you use (for example Claude Code), then ask it: "List my open positions",
+   "What did I receive in dividends in 2025, net of tax?".
 
 ---
 
@@ -329,7 +358,7 @@ returns valid JSON.
 | 1 | **Done.** Package and framework reference, `McpServerHost`, Host/Origin guard, `get_app_state`, started in Debug builds only | End-to-end tests pass with the SDK client (99/99); manual check with the running app still to do |
 | 2 | **Done.** DTOs, `PortfolioSnapshotBuilder`, `PortfolioSnapshotService`, document activity gate, summary computation shared with the UI | Unit tests pass (78/78); UI not yet checked in the running app |
 | 3 | **Done.** The remaining seven tools with filters and paging (`Tools/*.cs`, `Dtos/ToolResultDtos.cs`, `Tools/ToolArguments.cs`) | Unit tests pass (147/147), including the end-to-end SDK test calling every tool; manual Inspector check passed (2026-12-12, Inspector v2.19.0) |
-| 4 | Auth middleware, token, preferences, File-menu toggle, status bar, EN/SK strings, copy-command action | Security tests pass and access is off by default |
+| 4 | **Done except the manual check.** Bearer token in `McpRequestGuard`, token and on/off preference, **File > MCP server** submenu, status bar, EN/SK strings, **Copy client setup** for seven clients (`McpAccessViewModel`, `McpClientSetup`) | Unit tests pass (190/190) and the server is off by default; manual check of the menu, Inspector with the bearer header, and at least one real client still to do |
 | 5 | Integration test and manual checklist | Section 7 green |
 | 6 | README / AGENTS.md / architecture docs | Docs describe setup and security model |
 
@@ -339,5 +368,5 @@ returns valid JSON.
 
 1. ~~Online package restore~~: done on request; `ModelContextProtocol.AspNetCore` 2.4.1 is now in the local NuGet cache.
 2. **Interpretation** of "whole active portfolio" (section 1).
-3. ~~Default port~~: 5123, configurable in `appconfig.json`. Still open: location of the on/off switch (File menu).
+3. ~~Default port~~: 5123, configurable in `appconfig.json`. ~~On/off switch~~: **File > MCP server**.
 4. **`resolve_ticker`**: keep it, or limit v1 to the stored mappings.

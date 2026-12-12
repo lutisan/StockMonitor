@@ -6,11 +6,11 @@ namespace StockMonitor.Mcp.Tools;
 
 /// <summary>
 /// Argument parsing, filtering, and paging shared by the MCP tools. Invalid arguments throw <see cref="McpException"/>,
-/// whose message the SDK returns to Claude as a tool error, so messages say what is valid and never contain portfolio data.
+/// whose message the SDK returns to the client as a tool error, so messages say what is valid and never contain portfolio data.
 /// </summary>
 internal static class ToolArguments
 {
-    /// <summary>Number of items a list tool returns when Claude does not pass <c>limit</c>.</summary>
+    /// <summary>Number of items a list tool returns when the client does not pass <c>limit</c>.</summary>
     internal const int DefaultLimit = 500;
 
     /// <summary>Largest accepted <c>limit</c>; larger values are reduced to this.</summary>
@@ -20,7 +20,7 @@ internal static class ToolArguments
     internal const string DateFormat = "yyyy-MM-dd";
 
     /// <summary>Matches <paramref name="value"/> against <paramref name="validValues"/>, ignoring case.</summary>
-    /// <param name="value">Argument as sent by Claude.</param>
+    /// <param name="value">Argument as sent by the client.</param>
     /// <param name="parameterName">Argument name, used in the error message.</param>
     /// <param name="validValues">Accepted values in their canonical spelling.</param>
     /// <returns>The canonical value, or <see langword="null"/> if <paramref name="value"/> is empty.</returns>
@@ -39,7 +39,7 @@ internal static class ToolArguments
     }
 
     /// <summary>Parses a <c>yyyy-MM-dd</c> date argument.</summary>
-    /// <param name="value">Argument as sent by Claude.</param>
+    /// <param name="value">Argument as sent by the client.</param>
     /// <param name="parameterName">Argument name, used in the error message.</param>
     /// <returns>The date, or <see langword="null"/> if <paramref name="value"/> is empty.</returns>
     /// <exception cref="McpException"><paramref name="value"/> is not a valid date in that format.</exception>
@@ -59,8 +59,8 @@ internal static class ToolArguments
     }
 
     /// <summary>Parses the <c>from</c> and <c>to</c> arguments and checks that they form a valid range.</summary>
-    /// <param name="from">First day to include, as sent by Claude.</param>
-    /// <param name="to">Last day to include, as sent by Claude.</param>
+    /// <param name="from">First day to include, as sent by the client.</param>
+    /// <param name="to">Last day to include, as sent by the client.</param>
     /// <returns>The inclusive range; either end may be open.</returns>
     /// <exception cref="McpException">A date is invalid, or <paramref name="from"/> is after <paramref name="to"/>.</exception>
     internal static DateRange ParseDateRange(string? from, string? to)
@@ -79,7 +79,7 @@ internal static class ToolArguments
     /// Checks whether a record's ticker matches a ticker filter. The filter matches, ignoring case, the broker ticker
     /// (<c>AAPL.US</c>), the broker ticker without its exchange suffix (<c>AAPL</c>), or the Yahoo symbol.
     /// </summary>
-    /// <param name="filter">Filter sent by Claude; empty matches everything.</param>
+    /// <param name="filter">Filter sent by the client; empty matches everything.</param>
     /// <param name="ticker">Broker ticker of the record.</param>
     /// <param name="yahooSymbol">Yahoo symbol of the record, if it has one.</param>
     /// <returns><see langword="true"/> if the record matches.</returns>

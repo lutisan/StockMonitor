@@ -17,7 +17,11 @@ namespace StockMonitor.Tests;
 /// </summary>
 public sealed class McpServerHostTests
 {
-    private static int GetFreePort()
+    /// <summary>Access token the test hosts expect unless a test supplies its own.</summary>
+    internal const string TestToken = "test-token-0123456789abcdefghijklmnopqrstuv";
+
+    /// <summary>Returns a loopback port that was free a moment ago.</summary>
+    internal static int GetFreePort()
     {
         TcpListener listener = new(IPAddress.Loopback, 0);
         listener.Start();
@@ -26,6 +30,16 @@ public sealed class McpServerHostTests
         return port;
     }
 
+    /// <summary>Creates a snapshot service over <paramref name="source"/>.</summary>
+    /// <param name="source">Portfolio source; defaults to an idle <see cref="FakePortfolioReadSource"/>.</param>
+    /// <param name="waitTimeout">How long a tool waits for a busy app; defaults to the production value.</param>
+    internal static PortfolioSnapshotService CreateSnapshots(FakePortfolioReadSource? source = null, TimeSpan? waitTimeout = null) =>
+        new(
+            source ?? new FakePortfolioReadSource(),
+            TimeProvider.System,
+            "9.9.9",
+            waitTimeout ?? PortfolioSnapshotService.DefaultWaitTimeout);
+
     /// <summary>Starts a host on a free port.</summary>
     /// <param name="source">Portfolio source; defaults to an idle <see cref="FakePortfolioReadSource"/>.</param>
     /// <param name="port">Port to listen on; defaults to a free one.</param>
@@ -33,25 +47,56 @@ public sealed class McpServerHostTests
     /// How long a tool waits for a busy app. Only the busy-app test should shorten it: the first read in a freshly built
     /// test process can take a few hundred milliseconds, and a short timeout then reports an idle app as busy.
     /// </param>
+    /// <param name="tokenProvider">Supplies the expected access token; defaults to <see cref="TestToken"/>.</param>
     private static async Task<McpServerHost> StartHostAsync(
-        FakePortfolioReadSource? source = null, int? port = null, TimeSpan? waitTimeout = null)
+        FakePortfolioReadSource? source = null,
+        int? port = null,
+        TimeSpan? waitTimeout = null,
+        Func<string?>? tokenProvider = null)
     {
-        PortfolioSnapshotService snapshots = new(
-            source ?? new FakePortfolioReadSource(),
-            TimeProvider.System,
+        McpServerHost host = new(
+            new McpServerOptions { Port = port ?? GetFreePort() },
+            CreateSnapshots(source, waitTimeout),
             "9.9.9",
-            waitTimeout ?? PortfolioSnapshotService.DefaultWaitTimeout);
-        McpServerHost host = new(new McpServerOptions { Port = port ?? GetFreePort() }, snapshots, "9.9.9");
+            tokenProvider ?? (() => TestToken));
         await host.StartAsync();
         return host;
     }
 
-    private static Task<McpClient> ConnectAsync(McpServerHost host) =>
+    private static Task<McpClient> ConnectAsync(McpServerHost host) => ConnectAsync(host.EndpointUrl, TestToken);
+
+    /// <summary>Connects the SDK client, sending <paramref name="token"/> as a bearer token.</summary>
+    /// <param name="endpointUrl">Server URL.</param>
+    /// <param name="token">Access token.</param>
+    internal static Task<McpClient> ConnectAsync(string endpointUrl, string token) =>
         McpClient.CreateAsync(new HttpClientTransport(new HttpClientTransportOptions
         {
-            Endpoint = new Uri(host.EndpointUrl),
-            TransportMode = HttpTransportMode.StreamableHttp
+            Endpoint = new Uri(endpointUrl),
+            TransportMode = HttpTransportMode.StreamableHttp,
+            AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {token}" }
         }));
+
+    /// <summary>Sends a raw <c>tools/list</c> request, as a client that bypasses the SDK would.</summary>
+    /// <param name="endpointUrl">Server URL.</param>
+    /// <param name="authorization">Value of the <c>Authorization</c> header, or <see langword="null"/> for none.</param>
+    /// <returns>The response.</returns>
+    internal static async Task<HttpResponseMessage> PostToolsListAsync(string endpointUrl, string? authorization)
+    {
+        using HttpClient http = new();
+        using HttpRequestMessage request = new(HttpMethod.Post, endpointUrl)
+        {
+            Content = new StringContent(
+                """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", Encoding.UTF8, "application/json")
+        };
+        request.Headers.Accept.ParseAdd("application/json");
+        request.Headers.Accept.ParseAdd("text/event-stream");
+        if (authorization is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Authorization", authorization);
+        }
+
+        return await http.SendAsync(request);
+    }
 
     /// <summary>Verifies the server identifies itself, sends instructions, and lists get_app_state as read-only.</summary>
     [Fact]
@@ -238,6 +283,100 @@ public sealed class McpServerHostTests
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
+    /// <summary>
+    /// Verifies a local client without the right bearer token is refused with 401 and a Bearer challenge, before MCP
+    /// sees the request.
+    /// </summary>
+    /// <param name="authorization">Authorization header sent, or null for none.</param>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Bearer wrong-token")]
+    [InlineData("Bearer " + TestToken + "x")]
+    [InlineData("Bearer")]
+    [InlineData("Basic " + TestToken)]
+    [InlineData(TestToken)]
+    public async Task RequestsWithoutValidToken_AreRejectedWith401(string? authorization)
+    {
+        await using McpServerHost host = await StartHostAsync();
+
+        using HttpResponseMessage response = await PostToolsListAsync(host.EndpointUrl, authorization);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("Bearer", Assert.Single(response.Headers.WwwAuthenticate).Scheme);
+        string body = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(TestToken, body);
+    }
+
+    /// <summary>Verifies the token is read per request, so a regenerated token locks out the old one at once.</summary>
+    [Fact]
+    public async Task RegeneratedToken_AppliesToNextRequest()
+    {
+        string currentToken = "first-token";
+        await using McpServerHost host = await StartHostAsync(tokenProvider: () => currentToken);
+        await using (McpClient before = await ConnectAsync(host.EndpointUrl, "first-token"))
+        {
+            Assert.NotEqual(true, (await before.CallToolAsync("get_app_state")).IsError);
+        }
+
+        currentToken = "second-token";
+
+        using HttpResponseMessage oldToken = await PostToolsListAsync(host.EndpointUrl, "Bearer first-token");
+        Assert.Equal(HttpStatusCode.Unauthorized, oldToken.StatusCode);
+        await using McpClient after = await ConnectAsync(host.EndpointUrl, "second-token");
+        Assert.NotEqual(true, (await after.CallToolAsync("get_app_state")).IsError);
+    }
+
+    /// <summary>Verifies a host whose token provider returns nothing rejects every request (fails closed).</summary>
+    [Fact]
+    public async Task MissingServerToken_RejectsEveryRequest()
+    {
+        await using McpServerHost host = await StartHostAsync(tokenProvider: () => null);
+
+        using HttpResponseMessage response = await PostToolsListAsync(host.EndpointUrl, "Bearer ");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    /// <summary>Verifies the bearer-token rules of <see cref="McpRequestGuard.GetAuthenticationFailure"/>.</summary>
+    /// <param name="authorization">Authorization header, or null for none.</param>
+    /// <param name="expectedToken">Token the server expects.</param>
+    /// <param name="allowed">Expected outcome.</param>
+    [Theory]
+    [InlineData("Bearer abc123", "abc123", true)]
+    [InlineData("bearer abc123", "abc123", true)]
+    [InlineData("BEARER  abc123 ", "abc123", true)]
+    [InlineData("Bearer abc124", "abc123", false)]
+    [InlineData("Bearer abc12", "abc123", false)]
+    [InlineData("Bearer ABC123", "abc123", false)]
+    [InlineData("Bearer ", "abc123", false)]
+    [InlineData("Basic abc123", "abc123", false)]
+    [InlineData("abc123", "abc123", false)]
+    [InlineData(null, "abc123", false)]
+    [InlineData("Bearer abc123", null, false)]
+    [InlineData("Bearer ", "", false)]
+    public void RequestGuard_RequiresBearerToken(string? authorization, string? expectedToken, bool allowed)
+    {
+        DefaultHttpContext context = new();
+        if (authorization is not null)
+        {
+            context.Request.Headers.Authorization = authorization;
+        }
+
+        string? failure = McpRequestGuard.GetAuthenticationFailure(context.Request, expectedToken);
+
+        Assert.Equal(allowed, failure is null);
+    }
+
+    /// <summary>Verifies two Authorization headers are refused even if one carries the right token.</summary>
+    [Fact]
+    public void RequestGuard_RejectsRepeatedAuthorizationHeaders()
+    {
+        DefaultHttpContext context = new();
+        context.Request.Headers.Authorization = new Microsoft.Extensions.Primitives.StringValues(["Bearer abc123", "Bearer other"]);
+
+        Assert.NotNull(McpRequestGuard.GetAuthenticationFailure(context.Request, "abc123"));
+    }
+
     /// <summary>Verifies a port conflict surfaces as an exception and leaves the host stopped.</summary>
     [Fact]
     public async Task StartAsync_Throws_WhenPortIsInUse()
@@ -247,8 +386,8 @@ public sealed class McpServerHostTests
         try
         {
             int port = ((IPEndPoint)blocker.LocalEndpoint).Port;
-            PortfolioSnapshotService snapshots = new(new FakePortfolioReadSource(), TimeProvider.System, "1");
-            await using McpServerHost host = new(new McpServerOptions { Port = port }, snapshots, "1");
+            await using McpServerHost host = new(
+                new McpServerOptions { Port = port }, CreateSnapshots(), "1", () => TestToken);
 
             await Assert.ThrowsAnyAsync<IOException>(() => host.StartAsync());
             Assert.False(host.IsRunning);

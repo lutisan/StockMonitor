@@ -22,7 +22,7 @@ internal sealed class PortfolioSnapshotService
     /// <summary>Initializes a new instance of the <see cref="PortfolioSnapshotService"/> class.</summary>
     /// <param name="source">Read access to the open portfolio.</param>
     /// <param name="timeProvider">Clock for capture times and the wait timeout.</param>
-    /// <param name="appVersion">StockMonitor version reported to Claude.</param>
+    /// <param name="appVersion">StockMonitor version reported to MCP clients.</param>
     /// <param name="waitTimeout">How long to wait for running operations; defaults to <see cref="DefaultWaitTimeout"/>.</param>
     public PortfolioSnapshotService(
         IPortfolioReadSource source,

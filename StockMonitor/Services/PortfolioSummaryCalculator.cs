@@ -4,7 +4,7 @@ namespace StockMonitor.Services;
 
 /// <summary>
 /// Portfolio-wide totals and allocations in the document's base currency, shown on the summary tab
-/// and returned to Claude by the MCP server.
+/// and returned by the MCP server.
 /// </summary>
 internal sealed record PortfolioSummary(
     int OpenLotsCount,

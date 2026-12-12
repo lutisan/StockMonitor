@@ -12,11 +12,11 @@ namespace StockMonitor.Mcp;
 
 /// <summary>
 /// Runs the embedded MCP server: Kestrel on <c>127.0.0.1</c>, Streamable HTTP (stateless) at
-/// <see cref="McpServerOptions.EndpointPath"/>, serving read-only StockMonitor tools to Claude.
+/// <see cref="McpServerOptions.EndpointPath"/>, serving read-only StockMonitor tools to MCP clients such as Claude, Gemini or Codex.
 /// </summary>
 internal sealed class McpServerHost : IAsyncDisposable
 {
-    /// <summary>Instructions sent to the MCP client during initialization; Claude reads them before using the tools.</summary>
+    /// <summary>Instructions sent to the MCP client during initialization; the AI assistant reads them before using the tools.</summary>
     internal const string ServerInstructions =
         "StockMonitor is the user's personal stock and ETF portfolio tracker (broker: XTB). " +
         "These tools read the portfolio currently open in the running app; they never change it. " +
@@ -30,6 +30,7 @@ internal sealed class McpServerHost : IAsyncDisposable
     private readonly McpServerOptions _options;
     private readonly PortfolioSnapshotService _snapshotService;
     private readonly string _appVersion;
+    private readonly Func<string?> _accessTokenProvider;
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
     private WebApplication? _app;
 
@@ -37,12 +38,24 @@ internal sealed class McpServerHost : IAsyncDisposable
     /// <param name="options">Port and endpoint settings.</param>
     /// <param name="snapshotService">Source of portfolio data for the tools.</param>
     /// <param name="appVersion">StockMonitor version reported to MCP clients.</param>
-    public McpServerHost(McpServerOptions options, PortfolioSnapshotService snapshotService, string appVersion)
+    /// <param name="accessTokenProvider">
+    /// Returns the bearer token clients must send. Called for every request, so a regenerated token applies at once;
+    /// if it returns no token, every request is rejected.
+    /// </param>
+    public McpServerHost(
+        McpServerOptions options,
+        PortfolioSnapshotService snapshotService,
+        string appVersion,
+        Func<string?> accessTokenProvider)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _snapshotService = snapshotService ?? throw new ArgumentNullException(nameof(snapshotService));
         _appVersion = string.IsNullOrWhiteSpace(appVersion) ? "unknown" : appVersion;
+        _accessTokenProvider = accessTokenProvider ?? throw new ArgumentNullException(nameof(accessTokenProvider));
     }
+
+    /// <summary>Gets the port the server listens on when running.</summary>
+    public int Port => _options.Port;
 
     /// <summary>Gets a value indicating whether the server is listening.</summary>
     public bool IsRunning => Volatile.Read(ref _app) is not null;
@@ -154,11 +167,21 @@ internal sealed class McpServerHost : IAsyncDisposable
 
         app.Use(async (context, next) =>
         {
+            // Host/Origin first, so a web page gets 403 whether or not it guessed a token.
             string? rejection = McpRequestGuard.GetRejectionReason(context.Request, port);
             if (rejection is not null)
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 await context.Response.WriteAsync(rejection, context.RequestAborted).ConfigureAwait(false);
+                return;
+            }
+
+            string? authFailure = McpRequestGuard.GetAuthenticationFailure(context.Request, _accessTokenProvider());
+            if (authFailure is not null)
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                context.Response.Headers.WWWAuthenticate = McpRequestGuard.BearerChallenge;
+                await context.Response.WriteAsync(authFailure, context.RequestAborted).ConfigureAwait(false);
                 return;
             }
 
