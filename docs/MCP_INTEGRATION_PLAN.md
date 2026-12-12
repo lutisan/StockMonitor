@@ -11,7 +11,7 @@
 > - Done: phase 3 tools (`get_portfolio`, `get_portfolio_history`, `list_cash_operations`, `list_dividends`,
 >   `list_tax_rules`, `list_ticker_mappings`, `resolve_ticker`) with filters and paging; list envelopes use
 >   `capturedAtUtc` + `isStale` (like `get_app_state`) instead of `generatedAtUtc`, and every list tool accepts
->   `limit`/`offset`. Still to do for phase 3: end-to-end SDK test calling every tool, manual Inspector check.
+>   `limit`/`offset`. End-to-end SDK test calling every tool and manual Inspector check (v2.19.0) passed.
 > - Not started: bearer token and UI switch (phase 4).
 >
 > Version 1 is **read-only**.
@@ -294,20 +294,28 @@ Claude desktop app (`claude_desktop_config.json`, requires Node.js):
   document, ordering of cash/dividends/history/tax rules/mappings, snapshot independent of later document changes.
 - **Done** `PortfolioSnapshotServiceTests` (7 tests): fresh snapshot when idle, busy error, stale fallback, caller
   cancellation, "not loaded" propagation, `DocumentActivityGate` nesting/idempotent dispose/cancellable wait.
-- **Done** `McpServerHostTests` (21 tests): real Kestrel on a free loopback port called through the SDK's
+- **Done** `McpServerHostTests` (22 tests): real Kestrel on a free loopback port called through the SDK's
   `McpClient` + `HttpClientTransport`: server name/version/instructions, `get_app_state` listed as read-only,
-  camelCase JSON result, busy app reported as a tool error, hostile `Origin`/`Host` rejected with 403, port conflict
-  throws `IOException`, stop releases the port, and 13 `McpRequestGuard` rule cases.
+  camelCase JSON result, busy app reported as a tool error, all eight tools listed as read-only and each called with
+  string/number/boolean filters (`AllTools_AreListedAsReadOnly_AndCallableThroughSdkClient`, which also checks that an
+  invalid `status` is a tool error listing the valid values), hostile `Origin`/`Host` rejected with 403, port conflict
+  throws `IOException`, stop releases the port, and 13 `McpRequestGuard` rule cases. Only the busy-app test shortens
+  the snapshot wait timeout (200 ms); the others use the 10 s default, because the first read in a freshly built test
+  process can exceed 200 ms and would be reported as busy.
 - Phase 3: filters, paging, and history downsampling tests for the tools.
 - `McpAuthMiddlewareTests`: missing token → 401, wrong token → 401, foreign `Origin` → 403, foreign `Host` → 403, valid → pass.
 - `ListResult` paging edge cases: offset past the end, limit clamped to the maximum.
 
-**Integration test**: start `McpServerHost` on a free port with a fake snapshot source, connect with the SDK's
-HTTP client transport (`ModelContextProtocol` client, already a transitive dependency), and assert that
-`tools/list` returns all eight tools and each `tools/call` returns valid JSON.
+**Integration test** (**done**, `AllTools_AreListedAsReadOnly_AndCallableThroughSdkClient`): start `McpServerHost`
+on a free port with a fake snapshot source, connect with the SDK's HTTP client transport (`ModelContextProtocol`
+client, already a transitive dependency), and assert that `tools/list` returns all eight tools and each `tools/call`
+returns valid JSON.
 
 **Manual checks**:
 1. `npx @modelcontextprotocol/inspector`, connect to `http://127.0.0.1:5123/mcp` with the bearer header, call every tool.
+   **Passed for phase 3** without a token (2026-12-12, Inspector v2.19.0, Debug build, Streamable HTTP via the
+   Inspector's proxy; use `127.0.0.1`, not `localhost`, because Kestrel listens on IPv4 only). Repeat with the bearer
+   header after phase 4.
 2. Open an encrypted portfolio and confirm tools work after unlock and return the "not loaded" error before.
 3. Trigger **Sync Yahoo & ECB Rates** and call `get_portfolio` repeatedly during the sync; values must never be half-updated.
 4. `claude mcp add ...`, then ask Claude: "List my open positions", "What did I receive in dividends in 2025, net of tax?".
@@ -320,7 +328,7 @@ HTTP client transport (`ModelContextProtocol` client, already a transitive depen
 |---|---|---|
 | 1 | **Done.** Package and framework reference, `McpServerHost`, Host/Origin guard, `get_app_state`, started in Debug builds only | End-to-end tests pass with the SDK client (99/99); manual check with the running app still to do |
 | 2 | **Done.** DTOs, `PortfolioSnapshotBuilder`, `PortfolioSnapshotService`, document activity gate, summary computation shared with the UI | Unit tests pass (78/78); UI not yet checked in the running app |
-| 3 | **Mostly done.** The remaining seven tools with filters and paging (`Tools/*.cs`, `Dtos/ToolResultDtos.cs`, `Tools/ToolArguments.cs`) | Unit tests pass (146/146); Inspector check and end-to-end SDK test still to do |
+| 3 | **Done.** The remaining seven tools with filters and paging (`Tools/*.cs`, `Dtos/ToolResultDtos.cs`, `Tools/ToolArguments.cs`) | Unit tests pass (147/147), including the end-to-end SDK test calling every tool; manual Inspector check passed (2026-12-12, Inspector v2.19.0) |
 | 4 | Auth middleware, token, preferences, File-menu toggle, status bar, EN/SK strings, copy-command action | Security tests pass and access is off by default |
 | 5 | Integration test and manual checklist | Section 7 green |
 | 6 | README / AGENTS.md / architecture docs | Docs describe setup and security model |

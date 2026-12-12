@@ -26,10 +26,21 @@ public sealed class McpServerHostTests
         return port;
     }
 
-    private static async Task<McpServerHost> StartHostAsync(FakePortfolioReadSource? source = null, int? port = null)
+    /// <summary>Starts a host on a free port.</summary>
+    /// <param name="source">Portfolio source; defaults to an idle <see cref="FakePortfolioReadSource"/>.</param>
+    /// <param name="port">Port to listen on; defaults to a free one.</param>
+    /// <param name="waitTimeout">
+    /// How long a tool waits for a busy app. Only the busy-app test should shorten it: the first read in a freshly built
+    /// test process can take a few hundred milliseconds, and a short timeout then reports an idle app as busy.
+    /// </param>
+    private static async Task<McpServerHost> StartHostAsync(
+        FakePortfolioReadSource? source = null, int? port = null, TimeSpan? waitTimeout = null)
     {
         PortfolioSnapshotService snapshots = new(
-            source ?? new FakePortfolioReadSource(), TimeProvider.System, "9.9.9", TimeSpan.FromMilliseconds(200));
+            source ?? new FakePortfolioReadSource(),
+            TimeProvider.System,
+            "9.9.9",
+            waitTimeout ?? PortfolioSnapshotService.DefaultWaitTimeout);
         McpServerHost host = new(new McpServerOptions { Port = port ?? GetFreePort() }, snapshots, "9.9.9");
         await host.StartAsync();
         return host;
@@ -85,7 +96,8 @@ public sealed class McpServerHostTests
     [Fact]
     public async Task CallGetAppState_ReturnsToolError_WhenAppIsBusy()
     {
-        await using McpServerHost host = await StartHostAsync(new FakePortfolioReadSource { IsBusy = true });
+        await using McpServerHost host = await StartHostAsync(
+            new FakePortfolioReadSource { IsBusy = true }, waitTimeout: TimeSpan.FromMilliseconds(200));
         await using McpClient client = await ConnectAsync(host);
 
         CallToolResult result = await client.CallToolAsync("get_app_state");
@@ -93,6 +105,105 @@ public sealed class McpServerHostTests
         Assert.True(result.IsError);
         string message = Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
         Assert.Contains("busy", message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Verifies every tool over Streamable HTTP with the SDK client: exactly the eight version-1 tools are listed, all
+    /// marked read-only and non-destructive; each call binds its arguments (string, number, and boolean) and returns
+    /// JSON as text and structured content; and an invalid argument comes back as a tool error naming the valid values.
+    /// </summary>
+    [Fact]
+    public async Task AllTools_AreListedAsReadOnly_AndCallableThroughSdkClient()
+    {
+        await using McpServerHost host = await StartHostAsync();
+        await using McpClient client = await ConnectAsync(host);
+
+        IList<McpClientTool> tools = await client.ListToolsAsync();
+
+        string[] expectedNames =
+        [
+            "get_app_state", "get_portfolio", "get_portfolio_history", "list_cash_operations",
+            "list_dividends", "list_tax_rules", "list_ticker_mappings", "resolve_ticker"
+        ];
+        Assert.Equal(expectedNames.Order(StringComparer.Ordinal), tools.Select(t => t.Name).Order(StringComparer.Ordinal));
+        Assert.All(tools, tool =>
+        {
+            Assert.True(tool.ProtocolTool.Annotations?.ReadOnlyHint, $"{tool.Name} is not marked read-only.");
+            Assert.False(tool.ProtocolTool.Annotations?.DestructiveHint, $"{tool.Name} is not marked non-destructive.");
+        });
+
+        async Task<JsonElement> CallAsync(string name, Dictionary<string, object?>? arguments = null)
+        {
+            CallToolResult result = await client.CallToolAsync(name, arguments);
+            string text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
+            Assert.True(result.IsError != true, $"{name} returned a tool error: {text}");
+            Assert.NotNull(result.StructuredContent);
+            using JsonDocument doc = JsonDocument.Parse(text);
+            return doc.RootElement.Clone();
+        }
+
+        static void AssertEnvelope(JsonElement result)
+        {
+            Assert.Equal(@"C:\data\portfolio.json", result.GetProperty("file").GetString());
+            Assert.Equal("EUR", result.GetProperty("baseCurrency").GetString());
+            Assert.False(result.GetProperty("isStale").GetBoolean());
+        }
+
+        static string[] Tickers(JsonElement items) =>
+            items.EnumerateArray().Select(i => i.GetProperty("ticker").GetString()!).ToArray();
+
+        JsonElement appState = await CallAsync("get_app_state");
+        Assert.Equal("EUR", appState.GetProperty("state").GetProperty("baseCurrency").GetString());
+        Assert.Equal(1, appState.GetProperty("state").GetProperty("closedLots").GetInt32());
+
+        JsonElement portfolio = await CallAsync("get_portfolio", new() { ["status"] = "open" });
+        AssertEnvelope(portfolio);
+        Assert.Equal(2, portfolio.GetProperty("summary").GetProperty("openLotsCount").GetInt32());
+        Assert.Equal(2, portfolio.GetProperty("totalLotCount").GetInt32());
+        Assert.Equal(new[] { "AAPL.US", "SXR8.DE" }, Tickers(portfolio.GetProperty("lots")));
+
+        JsonElement history = await CallAsync("get_portfolio_history", new() { ["interval"] = "monthly" });
+        AssertEnvelope(history);
+        Assert.Equal("monthly", history.GetProperty("interval").GetString());
+        JsonElement monthEnd = Assert.Single(history.GetProperty("items").EnumerateArray());
+        Assert.Equal("2025-01-02", monthEnd.GetProperty("date").GetString());
+        Assert.Equal(2100m, monthEnd.GetProperty("totalPortfolioValueBase").GetDecimal());
+
+        JsonElement cash = await CallAsync("list_cash_operations", new() { ["type"] = "deposit" });
+        AssertEnvelope(cash);
+        JsonElement deposit = Assert.Single(cash.GetProperty("items").EnumerateArray());
+        Assert.Equal("Deposit", deposit.GetProperty("type").GetString());
+        Assert.Equal(2000m, deposit.GetProperty("amountBase").GetDecimal());
+
+        JsonElement dividends = await CallAsync("list_dividends", new() { ["year"] = 2025, ["limit"] = 10 });
+        AssertEnvelope(dividends);
+        Assert.Equal(1, dividends.GetProperty("totalCount").GetInt32());
+        JsonElement yearTotal = Assert.Single(dividends.GetProperty("yearTotals").EnumerateArray());
+        Assert.Equal(2025, yearTotal.GetProperty("year").GetInt32());
+        Assert.Equal(10.2m, yearTotal.GetProperty("netBase").GetDecimal());
+
+        JsonElement taxRules = await CallAsync("list_tax_rules", new() { ["countryCode"] = "us" });
+        AssertEnvelope(taxRules);
+        JsonElement usRule = Assert.Single(taxRules.GetProperty("items").EnumerateArray());
+        Assert.Equal("US", usRule.GetProperty("countryCode").GetString());
+        Assert.Equal(15m, usRule.GetProperty("appliedRatePercent").GetDecimal());
+
+        JsonElement mappings = await CallAsync("list_ticker_mappings", new() { ["manualOnly"] = true });
+        AssertEnvelope(mappings);
+        Assert.Equal(new[] { "AAPL.US" }, Tickers(mappings.GetProperty("items")));
+
+        JsonElement resolved = await CallAsync("resolve_ticker", new() { ["ticker"] = "CEZ.CZ" });
+        Assert.Equal("CEZ.PR", resolved.GetProperty("yahooSymbol").GetString());
+        Assert.Equal("CZK", resolved.GetProperty("currency").GetString());
+        Assert.Equal("inferred", resolved.GetProperty("source").GetString());
+
+        CallToolResult invalid = await client.CallToolAsync(
+            "get_portfolio", new Dictionary<string, object?> { ["status"] = "pending" });
+
+        Assert.True(invalid.IsError);
+        string error = Assert.IsType<TextContentBlock>(Assert.Single(invalid.Content)).Text;
+        Assert.Contains("Unknown status 'pending'", error);
+        Assert.Contains("all, open, closed", error);
     }
 
     /// <summary>Verifies that browser-style requests from another site are refused before reaching MCP.</summary>
