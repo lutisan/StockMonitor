@@ -352,7 +352,7 @@
   <data name="Tip_Menu_McpCopySetup" xml:space="preserve"><value>Skopíruje, čo MCP klient potrebuje na pripojenie, vrátane prístupového tokenu: príkaz na spustenie alebo položku konfigurácie na vloženie</value></data>
   <data name="Menu_McpSetup_Other" xml:space="preserve"><value>Iný MCP klient (URL a hlavička)</value></data>
   <data name="Tip_McpSetup_ClaudeCode" xml:space="preserve"><value>Spustite príkaz v termináli.</value></data>
-  <data name="Tip_McpSetup_ClaudeDesktop" xml:space="preserve"><value>Pridajte položku stockmonitor do mcpServers v súbore %APPDATA%\Claude\claude_desktop_config.json a reštartujte Claude Desktop. Vyžaduje Node.js: Claude Desktop sa k lokálnym HTTP serverom pripája cez most mcp-remote.</value></data>
+  <data name="Tip_McpSetup_ClaudeDesktop" xml:space="preserve"><value>Pridajte položku stockmonitor do mcpServers v súbore claude_desktop_config.json: v %LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc pre aplikáciu z Microsoft Store, v %APPDATA%\Claude pre iné inštalácie. Pred úpravou ukončite Claude Desktop cez ikonu v oblasti oznámení a potom ho znova spustite. Vyžaduje Node.js: Claude Desktop sa k lokálnym HTTP serverom pripája cez most mcp-remote.</value></data>
   <data name="Tip_McpSetup_Antigravity" xml:space="preserve"><value>Spustite príkaz v termináli (Antigravity CLI, agy). Antigravity IDE číta tú istú konfiguráciu, ~/.gemini/config/mcp_config.json.</value></data>
   <data name="Tip_McpSetup_GeminiCli" xml:space="preserve"><value>Spustite príkaz v termináli.</value></data>
   <data name="Tip_McpSetup_Codex" xml:space="preserve"><value>Pridajte ho do súboru %USERPROFILE%\.codex\config.toml, ktorý čítajú Codex CLI aj rozšírenie pre IDE.</value></data>

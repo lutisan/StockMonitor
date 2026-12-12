@@ -39,7 +39,7 @@ public sealed class McpToolsTests
     // ---- shared arguments -------------------------------------------------------------------------------------------
 
     /// <summary>Verifies the ticker filter matches full tickers, tickers without the exchange suffix, and Yahoo symbols.</summary>
-    /// <param name="filter">Filter sent by Claude.</param>
+    /// <param name="filter">Filter sent by the client.</param>
     /// <param name="ticker">Record ticker.</param>
     /// <param name="yahooSymbol">Record Yahoo symbol.</param>
     /// <param name="expected">Whether it should match.</param>
@@ -287,7 +287,7 @@ public sealed class McpToolsTests
         Assert.All(Enum.GetNames<CashOperationType>(), name => Assert.Contains(name, ex.Message));
     }
 
-    /// <summary>Verifies the type parameter's description names every operation type, so Claude can pick one.</summary>
+    /// <summary>Verifies the type parameter's description names every operation type, so the client can pick one.</summary>
     [Fact]
     public void ListCashOperations_TypeDescription_NamesEveryOperationType()
     {

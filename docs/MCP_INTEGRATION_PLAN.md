@@ -15,7 +15,8 @@
 >   `limit`/`offset`. End-to-end SDK test calling every tool and manual Inspector check (v2.19.0) passed.
 > - Done: phase 4 bearer token (401), **File > MCP server** submenu (turn on/off, **Copy client setup** for seven
 >   clients (section 6), regenerate token), status-bar indicator, EN/SK strings. The server is off by default in
->   every build; the Debug-only start is gone. Manual check of the menu and of real clients with the token still to do.
+>   every build; the Debug-only start is gone. Manual check passed (menu, Inspector with the token, a real client).
+> - Next: phase 5 manual checks 2 and 3 (encrypted portfolio, calls during a market sync), then phase 6 docs.
 >
 > Version 1 is **read-only**.
 
@@ -284,7 +285,7 @@ December 2026.
 | Client | What is copied | Where it goes |
 |---|---|---|
 | Claude Code | `claude mcp add --transport http --scope user stockmonitor http://127.0.0.1:5123/mcp --header "Authorization: Bearer <token>"` | Run in a terminal. `--scope user` makes it available in every project. |
-| Claude Desktop | `mcpServers` entry: `"command": "npx"`, `"args": ["-y", "mcp-remote", "<url>", "--header", "Authorization:${AUTH_HEADER}"]`, `"env": { "AUTH_HEADER": "Bearer <token>" }` | `%APPDATA%\Claude\claude_desktop_config.json`; needs Node.js. The header value is in `env` because Claude Desktop on Windows does not escape spaces in `args` (mcp-remote README). |
+| Claude Desktop | `mcpServers` entry: `"command": "npx"`, `"args": ["-y", "mcp-remote", "<url>", "--header", "Authorization:${AUTH_HEADER}"]`, `"env": { "AUTH_HEADER": "Bearer <token>" }` | `claude_desktop_config.json`, added to the existing file next to `preferences`: `%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc\` for the Microsoft Store app (where the December 2026 app keeps it; its Settings no longer has a Developer section or Edit Config button), `%APPDATA%\Claude\` for other installs. Quit Claude Desktop from the tray before editing, because it rewrites the file. Needs Node.js. The header value is in `env` because Claude Desktop on Windows does not escape spaces in `args` (mcp-remote README). Anthropic's help now describes only desktop extensions (`.mcpb`) for local servers, so this entry is not yet confirmed with a real Claude Desktop. |
 | Google Antigravity | `agy mcp add --type http -H "Authorization: Bearer <token>" stockmonitor <url>` | Run in a terminal; writes `~/.gemini/config/mcp_config.json`, which the Antigravity IDE also reads. |
 | Gemini CLI | `gemini mcp add --transport http --scope user --header "Authorization: Bearer <token>" stockmonitor <url>` | Run in a terminal. (For unpaid and Google One users, Gemini CLI was replaced by Antigravity CLI in June 2026.) |
 | OpenAI Codex | `[mcp_servers.stockmonitor]` with `url = "<url>"` and `http_headers = { Authorization = "Bearer <token>" }` | `%USERPROFILE%\.codex\config.toml` (Codex CLI and IDE extension). |
@@ -331,8 +332,10 @@ After **Regenerate access token...**, update every client: for the command-based
   checked, no spaces in Claude Desktop `args`), unique ids, and EN/SK menu name and instructions for every client.
 - **Done** `AppPreferencesServiceTests` (4 new): access off and no token by default, also for older preference files;
   enabled flag and token persist; regenerate replaces the stored token.
-- Phase 3: filters, paging, and history downsampling tests for the tools.
-- `ListResult` paging edge cases: offset past the end, limit clamped to the maximum.
+- **Done** `McpToolsTests` (phase 3, run directly against snapshots): ticker matching, every tool's filters, paging
+  (limit clamped to the maximum, invalid limit/offset, offset past the end returns an empty page with the total),
+  date-range validation, weekly (ISO week) and monthly history downsampling applied after the date filter, dividend
+  year totals that ignore paging but follow the filters, and `resolve_ticker` (stored mapping, inferred, required).
 
 **Integration test** (**done**, `AllTools_AreListedAsReadOnly_AndCallableThroughSdkClient`): start `McpServerHost`
 on a free port with a fake snapshot source, connect with the SDK's HTTP client transport (`ModelContextProtocol`
@@ -342,12 +345,13 @@ returns valid JSON.
 **Manual checks**:
 1. `npx @modelcontextprotocol/inspector`, connect to `http://127.0.0.1:5123/mcp` with the bearer header, call every tool.
    **Passed for phase 3** without a token (2026-12-12, Inspector v2.19.0, Debug build, Streamable HTTP via the
-   Inspector's proxy; use `127.0.0.1`, not `localhost`, because Kestrel listens on IPv4 only). Repeat with the bearer
-   header after phase 4.
+   Inspector's proxy; use `127.0.0.1`, not `localhost`, because Kestrel listens on IPv4 only). **Passed for phase 4**
+   with the bearer header, and refused without it (2026-12-12).
 2. Open an encrypted portfolio and confirm tools work after unlock and return the "not loaded" error before.
 3. Trigger **Sync Yahoo & ECB Rates** and call `get_portfolio` repeatedly during the sync; values must never be half-updated.
 4. Copy the client setup for an assistant you use (for example Claude Code), then ask it: "List my open positions",
-   "What did I receive in dividends in 2025, net of tax?".
+   "What did I receive in dividends in 2025, net of tax?". **Passed** (2026-12-12), together with the menu, status
+   bar, and token regeneration locking out the old token.
 
 ---
 
@@ -358,8 +362,8 @@ returns valid JSON.
 | 1 | **Done.** Package and framework reference, `McpServerHost`, Host/Origin guard, `get_app_state`, started in Debug builds only | End-to-end tests pass with the SDK client (99/99); manual check with the running app still to do |
 | 2 | **Done.** DTOs, `PortfolioSnapshotBuilder`, `PortfolioSnapshotService`, document activity gate, summary computation shared with the UI | Unit tests pass (78/78); UI not yet checked in the running app |
 | 3 | **Done.** The remaining seven tools with filters and paging (`Tools/*.cs`, `Dtos/ToolResultDtos.cs`, `Tools/ToolArguments.cs`) | Unit tests pass (147/147), including the end-to-end SDK test calling every tool; manual Inspector check passed (2026-12-12, Inspector v2.19.0) |
-| 4 | **Done except the manual check.** Bearer token in `McpRequestGuard`, token and on/off preference, **File > MCP server** submenu, status bar, EN/SK strings, **Copy client setup** for seven clients (`McpAccessViewModel`, `McpClientSetup`) | Unit tests pass (190/190) and the server is off by default; manual check of the menu, Inspector with the bearer header, and at least one real client still to do |
-| 5 | Integration test and manual checklist | Section 7 green |
+| 4 | **Done.** Bearer token in `McpRequestGuard`, token and on/off preference, **File > MCP server** submenu, status bar, EN/SK strings, **Copy client setup** for seven clients (`McpAccessViewModel`, `McpClientSetup`) | Unit tests pass (190/190) and the server is off by default; manual check passed (2026-12-12): menu, status bar, Inspector with and without the bearer header, a real client, token regeneration |
+| 5 | **In progress.** Integration test (done in phase 3) and manual checklist | Section 7 green: manual checks 2 (encrypted portfolio) and 3 (calls during a market sync) still to do |
 | 6 | README / AGENTS.md / architecture docs | Docs describe setup and security model |
 
 ---

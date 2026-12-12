@@ -32,6 +32,9 @@ internal sealed class DividendTools(PortfolioSnapshotService snapshots)
         "currency (EUR, '*Eur') and in the base currency ('*Base'), the tax rate applied, the dividend per share in " +
         "its declared currency, and the estimated annualized yield on the lot's cost. Spin-off cash distributions are " +
         "included and flagged isSpinoff; standalone withholding-tax corrections are flagged isTaxAdjustment. " +
+        "source 'XTB Report' is a payment booked by the broker, dated by its booking day; source 'Yahoo API' is a " +
+        "dividend the app added from Yahoo Finance where the broker report has no payment yet (for example paid after " +
+        "the report, or a manually added lot), dated by its ex-dividend day. The two never describe the same payment. " +
         "yearTotals sums gross, tax and net per calendar year over every record matching the filters, not only the " +
         "returned page, so use it for questions like 'net dividends in 2025'. Paged: if totalCount is larger than " +
         "offset + returnedCount, call again with a higher offset.")]

@@ -352,7 +352,7 @@
   <data name="Tip_Menu_McpCopySetup" xml:space="preserve"><value>Copies what an MCP client needs to connect, including the access token: a command to run or a configuration entry to paste</value></data>
   <data name="Menu_McpSetup_Other" xml:space="preserve"><value>Other MCP client (URL and header)</value></data>
   <data name="Tip_McpSetup_ClaudeCode" xml:space="preserve"><value>Run the command in a terminal.</value></data>
-  <data name="Tip_McpSetup_ClaudeDesktop" xml:space="preserve"><value>Add the stockmonitor entry to mcpServers in %APPDATA%\Claude\claude_desktop_config.json, then restart Claude Desktop. Needs Node.js: Claude Desktop reaches local HTTP servers through the mcp-remote bridge.</value></data>
+  <data name="Tip_McpSetup_ClaudeDesktop" xml:space="preserve"><value>Add the stockmonitor entry to mcpServers in claude_desktop_config.json: in %LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc for the Microsoft Store app, in %APPDATA%\Claude for other installs. Quit Claude Desktop from the tray icon before editing, then start it again. Needs Node.js: Claude Desktop reaches local HTTP servers through the mcp-remote bridge.</value></data>
   <data name="Tip_McpSetup_Antigravity" xml:space="preserve"><value>Run the command in a terminal (Antigravity CLI, agy). The Antigravity IDE reads the same configuration, ~/.gemini/config/mcp_config.json.</value></data>
   <data name="Tip_McpSetup_GeminiCli" xml:space="preserve"><value>Run the command in a terminal.</value></data>
   <data name="Tip_McpSetup_Codex" xml:space="preserve"><value>Add it to %USERPROFILE%\.codex\config.toml, which the Codex CLI and IDE extension read.</value></data>

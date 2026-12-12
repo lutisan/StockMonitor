@@ -137,7 +137,7 @@ public sealed class McpServerHostTests
         Assert.False(doc.RootElement.GetProperty("isStale").GetBoolean());
     }
 
-    /// <summary>Verifies a busy app is reported to Claude as a tool error, not a protocol failure.</summary>
+    /// <summary>Verifies a busy app is reported to the client as a tool error, not a protocol failure.</summary>
     [Fact]
     public async Task CallGetAppState_ReturnsToolError_WhenAppIsBusy()
     {

@@ -66,7 +66,7 @@ public sealed class AppPreferencesServiceTests
         Assert.Equal(fakeDocsDir, reader.GetInitialDirectory());
     }
 
-    /// <summary>Verifies Claude access is off and no token exists until the user turns access on.</summary>
+    /// <summary>Verifies the MCP server is off and no token exists until the user turns it on.</summary>
     [Fact]
     public void McpAccess_IsOffByDefault_WithoutToken()
     {
@@ -78,7 +78,7 @@ public sealed class AppPreferencesServiceTests
         Assert.Null(service.GetMcpToken());
     }
 
-    /// <summary>Verifies preferences saved before Claude access existed load with access off.</summary>
+    /// <summary>Verifies preferences saved before the MCP server setting existed load with the server off.</summary>
     [Fact]
     public void McpAccess_IsOff_ForPreferencesFromEarlierVersions()
     {
