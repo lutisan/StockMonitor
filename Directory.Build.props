@@ -4,5 +4,11 @@
          Disabling the workload resolver prevents MSB4019 when SDK 10.0.403 looks for
          missing mono toolchain workload manifests (10.0.115) in Visual Studio. -->
     <MSBuildEnableWorkloadResolver>false</MSBuildEnableWorkloadResolver>
+
+    <!-- One version for every StockMonitor exe and dll (host, Core, plugins, tests).
+         Sets AssemblyVersion and FileVersion to 1.1.0.0 and the product version to 1.1.0. -->
+    <Version>1.1.0</Version>
+    <!-- Keep the product version exactly 1.1.0, without the "+<git commit>" suffix the SDK appends by default. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 </Project>
